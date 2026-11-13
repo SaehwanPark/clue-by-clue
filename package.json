@@ -8,6 +8,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "benchmark:solver": "vitest run tests/solver-benchmark.test.ts --reporter=verbose --silent=false",
     "build": "node scripts/build.mjs",
     "test:browser": "playwright test"
   },

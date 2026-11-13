@@ -1,0 +1,2729 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>지뢰찾기 · 오프라인</title>
+    <style>:root {
+  color-scheme: dark;
+  --bg: #10151d;
+  --panel: #18212c;
+  --panel-2: #202c3a;
+  --line: #3a4b5e;
+  --text: #edf3f8;
+  --muted: #a9bac9;
+  --accent: #61d2b4;
+  --accent-strong: #8af0d4;
+  --danger: #ff7a7a;
+  --warning: #f8c76a;
+  --closed: #2b3a4b;
+  --closed-hover: #3a4e63;
+  --open: #141b23;
+  --focus: #ffd166;
+  --radius: 10px;
+  --cell: 30px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background:
+    radial-gradient(circle at 15% 0%, #203549 0, transparent 38rem),
+    radial-gradient(circle at 90% 10%, #253b35 0, transparent 30rem),
+    var(--bg);
+  color: var(--text);
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Noto Sans KR", sans-serif;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+.app-shell {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 24px 18px 48px;
+}
+
+.hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.hero h1 {
+  margin: 0;
+  font-size: clamp(1.6rem, 3vw, 2.3rem);
+  letter-spacing: -0.03em;
+}
+
+.hero p {
+  margin: 6px 0 0;
+  color: var(--muted);
+  max-width: 58ch;
+  line-height: 1.5;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.panel {
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: 0 18px 50px rgb(0 0 0 / 22%);
+}
+
+.board-panel {
+  padding: 14px;
+  min-width: 0;
+}
+
+.board-scroll {
+  overflow: auto;
+  max-width: 100%;
+  padding: 2px;
+}
+
+.board {
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 9), var(--cell));
+  gap: var(--cell-gap, 3px);
+  width: max-content;
+  padding: 4px;
+  border-radius: 8px;
+  background: #0d131a;
+}
+
+.cell {
+  width: var(--cell);
+  height: var(--cell);
+  padding: 0;
+  border: 1px solid #496078;
+  border-radius: 5px;
+  background: var(--closed);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font-weight: 750;
+  font-size: var(--cell-font, 0.92rem);
+  line-height: 1;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+
+.cell:hover:not(.open):not(.mine) {
+  background: var(--closed-hover);
+}
+
+.cell:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+  z-index: 2;
+}
+
+.cell.hinted {
+  box-shadow:
+    0 0 0 2px var(--accent-strong),
+    0 0 14px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+
+.cell.open {
+  border-color: #263543;
+  background: var(--open);
+  color: var(--text);
+}
+
+.cell.flagged {
+  background: #3c3524;
+  border-color: #8b7440;
+  color: var(--warning);
+}
+
+.cell.mine {
+  background: #412126;
+  border-color: #9c4650;
+  color: var(--danger);
+}
+
+.cell.exploded {
+  background: #7d2833;
+  border-color: #ff8d96;
+}
+
+.cell.lost {
+  opacity: 0.92;
+}
+
+.n1 { color: #8bb8ff; }
+.n2 { color: #7be3a6; }
+.n3 { color: #ff9f9f; }
+.n4 { color: #c6a7ff; }
+.n5 { color: #ffbe74; }
+.n6 { color: #7ee2df; }
+.n7 { color: #f0d27a; }
+.n8 { color: #d7dce2; }
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.metric-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.metric {
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  border-radius: 8px;
+  padding: 7px 10px;
+  min-width: 92px;
+}
+
+.metric .label {
+  display: block;
+  color: var(--muted);
+  font-size: 0.72rem;
+  letter-spacing: 0.02em;
+}
+
+.metric .value {
+  display: block;
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.button {
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-weight: 650;
+}
+
+.button:hover {
+  border-color: #5c7894;
+  background: #283748;
+}
+
+.button.primary {
+  background: linear-gradient(180deg, #2f8f78, #236d5d);
+  border-color: #4fb39b;
+}
+
+.button.primary:hover {
+  background: linear-gradient(180deg, #36a087, #287765);
+}
+
+.button.danger {
+  border-color: #79505a;
+}
+
+.button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.button[aria-pressed="true"] {
+  background: #3c3524;
+  border-color: #8b7440;
+  color: var(--warning);
+}
+
+.side {
+  display: grid;
+  gap: 14px;
+}
+
+@media (min-width: 700px) {
+  .side {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.section {
+  padding: 14px;
+}
+
+.section h2 {
+  margin: 0 0 10px;
+  font-size: 0.98rem;
+  letter-spacing: 0.01em;
+}
+
+.field {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+
+.field label {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.field input,
+.field select {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: #111923;
+  padding: 7px 9px;
+}
+
+.inline-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.checkbox-field label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  font-size: 0.88rem;
+}
+
+.checkbox-field input {
+  width: auto;
+  accent-color: var(--accent);
+}
+
+.hint-text,
+.status-text {
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.status-text {
+  margin: 0 0 10px;
+  min-height: 1.2em;
+}
+
+.auto-report {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #121a23;
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.auto-report[data-tone="warning"] {
+  border-color: #725d31;
+  color: var(--warning);
+}
+
+.auto-report[hidden] {
+  display: none;
+}
+
+.status-text[data-tone="error"] {
+  color: var(--danger);
+}
+
+.status-text[data-tone="success"] {
+  color: var(--accent-strong);
+}
+
+.status-text[data-tone="warning"] {
+  color: var(--warning);
+}
+
+.result {
+  margin-top: 14px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #121a23;
+}
+
+.result[hidden] {
+  display: none;
+}
+
+.result h2 {
+  margin: 0 0 8px;
+  font-size: 1.05rem;
+}
+
+.high-score-dialog {
+  width: min(620px, calc(100vw - 24px));
+  max-height: min(80vh, 720px);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 18px 50px rgb(0 0 0 / 45%);
+}
+
+.high-score-dialog::backdrop {
+  background: rgb(0 0 0 / 65%);
+}
+
+.high-score-content {
+  padding: 18px;
+}
+
+.dialog-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.dialog-heading h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.high-score-filter {
+  margin-top: 14px;
+}
+
+.high-score-tracks {
+  max-height: 55vh;
+  overflow-y: auto;
+  margin-top: 12px;
+}
+
+.high-score-track h3 {
+  margin: 12px 0 6px;
+  font-size: 0.9rem;
+}
+
+.high-score-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-left: 28px;
+}
+
+.high-score-list li {
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #121a23;
+}
+
+.high-score-list li strong,
+.high-score-list li span,
+.high-score-list li time {
+  display: block;
+}
+
+.high-score-list li span,
+.high-score-list li time {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.result-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px;
+  margin: 10px 0;
+}
+
+.stat {
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 7px 9px;
+  background: #17212c;
+}
+
+.stat dt {
+  color: var(--muted);
+  font-size: 0.74rem;
+}
+
+.stat dd {
+  margin: 3px 0 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.legend {
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.custom-fields[hidden] {
+  display: none;
+}
+
+@media (max-width: 560px) {
+  :root {
+    --cell: 28px;
+  }
+  .app-shell {
+    padding: 14px 10px 32px;
+  }
+  .board-panel {
+    padding: 8px;
+  }
+}
+</style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <noscript>이 게임은 JavaScript가 필요합니다.</noscript>
+    <script>"use strict";
+(() => {
+  // src/domain/grid.ts
+  function assertPositiveInteger(value, name) {
+    if (!Number.isInteger(value) || value <= 0) {
+      throw new RangeError(`${name} must be a positive integer`);
+    }
+  }
+  function createGrid(width, height) {
+    assertPositiveInteger(width, "width");
+    assertPositiveInteger(height, "height");
+    const count = width * height;
+    const neighbors = [];
+    for (let row = 0; row < height; row += 1) {
+      for (let col = 0; col < width; col += 1) {
+        const adjacent = [];
+        for (let dr = -1; dr <= 1; dr += 1) {
+          for (let dc = -1; dc <= 1; dc += 1) {
+            if (dr === 0 && dc === 0) continue;
+            const nextRow = row + dr;
+            const nextCol = col + dc;
+            if (nextRow < 0 || nextRow >= height) continue;
+            if (nextCol < 0 || nextCol >= width) continue;
+            adjacent.push(cellIndex(nextRow * width + nextCol));
+          }
+        }
+        neighbors.push(adjacent);
+      }
+    }
+    return { width, height, count, neighbors };
+  }
+  function cellIndex(value) {
+    if (!Number.isInteger(value) || value < 0) {
+      throw new RangeError("cell index must be a non-negative integer");
+    }
+    return value;
+  }
+  function toCoord(grid, index) {
+    if (index < 0 || index >= grid.count) {
+      throw new RangeError("cell index is outside the grid");
+    }
+    return { row: Math.floor(index / grid.width), col: index % grid.width };
+  }
+  function toIndex(grid, coord) {
+    if (!Number.isInteger(coord.row) || !Number.isInteger(coord.col) || coord.row < 0 || coord.row >= grid.height || coord.col < 0 || coord.col >= grid.width) {
+      throw new RangeError("coordinate is outside the grid");
+    }
+    return cellIndex(coord.row * grid.width + coord.col);
+  }
+  function neighborsOf(grid, index) {
+    const adjacent = grid.neighbors[index];
+    if (adjacent === void 0) {
+      throw new RangeError("cell index is outside the grid");
+    }
+    return adjacent;
+  }
+
+  // src/domain/rng.ts
+  function initialRngState(seed) {
+    return seed >>> 0;
+  }
+  function nextUint32(state) {
+    const nextState = state + 1831565813 >>> 0;
+    let t = nextState;
+    t = Math.imul(t ^ t >>> 15, t | 1);
+    t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+    return { state: nextState, value: (t ^ t >>> 14) >>> 0 };
+  }
+  function nextBelow(state, bound) {
+    if (!Number.isInteger(bound) || bound <= 0) {
+      throw new RangeError("bound must be a positive integer");
+    }
+    const limit = Math.floor(4294967296 / bound) * bound;
+    let current = state;
+    for (; ; ) {
+      const step = nextUint32(current);
+      current = step.state;
+      if (step.value < limit) {
+        return { state: current, value: step.value % bound };
+      }
+    }
+  }
+  function deriveStreamSeed(baseSeed, label) {
+    let hash = 2166136261;
+    for (let i = 0; i < label.length; i += 1) {
+      hash = Math.imul(hash ^ label.charCodeAt(i), 16777619) >>> 0;
+    }
+    return mix32((baseSeed ^ hash) >>> 0);
+  }
+  function mix32(value) {
+    let mixed = value >>> 0;
+    mixed ^= mixed >>> 16;
+    mixed = Math.imul(mixed, 2146121005) >>> 0;
+    mixed ^= mixed >>> 15;
+    mixed = Math.imul(mixed, 2221713035) >>> 0;
+    mixed ^= mixed >>> 16;
+    return mixed >>> 0;
+  }
+  function sampleWithoutReplacement(candidates, count, seed) {
+    if (!Number.isInteger(count) || count < 0 || count > candidates.length) {
+      throw new RangeError("sample count must fit within the candidate list");
+    }
+    const pool = candidates.slice();
+    let state = initialRngState(seed);
+    const values = [];
+    for (let i = 0; i < count; i += 1) {
+      const draw = nextBelow(state, pool.length - i);
+      state = draw.state;
+      const pick = i + draw.value;
+      const chosen = pool[pick];
+      const displaced = pool[i];
+      if (chosen === void 0 || displaced === void 0) {
+        throw new Error("partial Fisher-Yates pool invariant violated");
+      }
+      pool[pick] = displaced;
+      pool[i] = chosen;
+      values.push(chosen);
+    }
+    return { seed: state, values };
+  }
+
+  // src/domain/board.ts
+  var GENERATOR_VERSION = "board-v1";
+  function generateBoard(request, seed) {
+    const grid = createGrid(request.width, request.height);
+    assertMineCount(request.mines, grid.count);
+    const firstIndex = request.mode === "classic" ? toIndex(grid, request.firstReveal) : null;
+    const candidates = [];
+    for (let index = 0; index < grid.count; index += 1) {
+      if (firstIndex !== null && index === firstIndex) continue;
+      candidates.push(index);
+    }
+    const sampled = sampleWithoutReplacement(
+      candidates,
+      request.mines,
+      deriveStreamSeed(seed, "board")
+    );
+    const mines = new Uint8Array(grid.count);
+    for (const index of sampled.values) {
+      mines[index] = 1;
+    }
+    const adjacent = computeAdjacentCounts(grid, mines);
+    if (firstIndex !== null && mines[firstIndex] === 1) {
+      throw new Error("classic board generation placed a mine under the first reveal");
+    }
+    return {
+      grid,
+      mines,
+      adjacent,
+      mineCount: request.mines,
+      seed,
+      generatorVersion: GENERATOR_VERSION,
+      generationMode: request.mode,
+      firstReveal: request.mode === "classic" ? request.firstReveal : null
+    };
+  }
+  function assertMineCount(mines, cellCount) {
+    if (!Number.isInteger(mines) || mines < 1 || mines >= cellCount) {
+      throw new RangeError("mine count must be an integer between 1 and cellCount - 1");
+    }
+  }
+  function computeAdjacentCounts(grid, mines) {
+    const adjacent = new Uint8Array(grid.count);
+    for (let index = 0; index < grid.count; index += 1) {
+      if (mines[index] !== 1) continue;
+      for (const neighbor of neighborsOf(grid, index)) {
+        adjacent[neighbor] = (adjacent[neighbor] ?? 0) + 1;
+      }
+    }
+    return adjacent;
+  }
+  function isMine(truth, index) {
+    return truth.mines[index] === 1;
+  }
+
+  // src/domain/open.ts
+  function revealCells(truth, state, starts) {
+    const revealed = state.revealed.slice();
+    const opened = [];
+    const exploded = [];
+    const queue = [];
+    for (const start of starts) {
+      visit(start);
+    }
+    for (let cursor = 0; cursor < queue.length; cursor += 1) {
+      const index = queue[cursor];
+      if (index === void 0) continue;
+      if (truth.adjacent[index] !== 0) continue;
+      for (const neighbor of neighborsOf(truth.grid, index)) {
+        visit(neighbor);
+      }
+    }
+    return { revealed, opened, exploded };
+    function visit(index) {
+      if (state.flags[index] === 1) return;
+      if (revealed[index] === 1) return;
+      if (truth.mines[index] === 1) {
+        if (!exploded.includes(index)) exploded.push(index);
+        return;
+      }
+      revealed[index] = 1;
+      opened.push(index);
+      if (truth.adjacent[index] === 0) queue.push(index);
+    }
+  }
+  function countRevealed(revealed) {
+    let count = 0;
+    for (let i = 0; i < revealed.length; i += 1) {
+      if (revealed[i] === 1) count += 1;
+    }
+    return count;
+  }
+  function allSafeRevealed(truth, revealed) {
+    for (let index = 0; index < truth.grid.count; index += 1) {
+      if (truth.mines[index] !== 1 && revealed[index] !== 1) return false;
+    }
+    return true;
+  }
+
+  // src/domain/game.ts
+  function createGame(params) {
+    const { config, seed } = params;
+    const base = {
+      gameId: params.gameId,
+      revision: 0,
+      config,
+      seed,
+      firstReveal: null,
+      requiredFirstReveal: params.requiredFirstReveal ?? null,
+      startedAt: null,
+      endedAt: null,
+      inputs: { total: 0, valid: 0, wasted: 0 },
+      hints: { deduced: 0, rescue: 0 },
+      autoStart: null,
+      baseline: null,
+      replayOf: params.replayOf ?? null
+    };
+    if (config.startMode === "classic") {
+      return {
+        ...base,
+        truth: null,
+        status: { kind: "awaitingFirstReveal" },
+        revealed: new Uint8Array(config.width * config.height),
+        flags: new Uint8Array(config.width * config.height)
+      };
+    }
+    const truth = generateBoard(
+      { mode: "auto", width: config.width, height: config.height, mines: config.mines },
+      seed
+    );
+    return {
+      ...base,
+      truth,
+      status: { kind: "preparingAutoStart" },
+      revealed: new Uint8Array(truth.grid.count),
+      flags: new Uint8Array(truth.grid.count)
+    };
+  }
+  function elapsedMs(game, now) {
+    if (game.startedAt === null) return 0;
+    const end = game.endedAt ?? now;
+    return Math.max(0, end - game.startedAt);
+  }
+  function isFinished(game) {
+    return game.status.kind === "won" || game.status.kind === "lost" || game.status.kind === "autoCleared";
+  }
+  function toPlayerSnapshot(game) {
+    const truth = game.truth;
+    if (truth === null) {
+      return {
+        width: game.config.width,
+        height: game.config.height,
+        mines: game.config.mines,
+        revealed: [],
+        flags: [],
+        firstRevealDone: false
+      };
+    }
+    const revealed = [];
+    for (let index = 0; index < truth.grid.count; index += 1) {
+      if (game.revealed[index] === 1) {
+        revealed.push({
+          index,
+          adjacent: truth.adjacent[index] ?? 0
+        });
+      }
+    }
+    const flags = flaggedIndexes(game.flags);
+    return {
+      width: game.config.width,
+      height: game.config.height,
+      mines: game.config.mines,
+      revealed,
+      flags,
+      firstRevealDone: game.status.kind !== "awaitingFirstReveal"
+    };
+  }
+  function toGameView(game) {
+    const truth = game.truth;
+    const cells = [];
+    for (let index = 0; index < game.config.width * game.config.height; index += 1) {
+      const cell = index;
+      if (game.revealed[index] === 1) {
+        cells.push({
+          index: cell,
+          state: "open",
+          adjacent: truth === null ? null : truth.adjacent[index] ?? 0
+        });
+      } else if (game.flags[index] === 1) {
+        cells.push({ index: cell, state: "flagged", adjacent: null });
+      } else {
+        cells.push({ index: cell, state: "closed", adjacent: null });
+      }
+    }
+    const ended = isFinished(game);
+    return {
+      gameId: game.gameId,
+      revision: game.revision,
+      width: game.config.width,
+      height: game.config.height,
+      mines: game.config.mines,
+      statusKind: game.status.kind,
+      cells,
+      requiredFirstReveal: game.requiredFirstReveal,
+      autoStart: game.autoStart,
+      replayOf: game.replayOf,
+      endedMines: ended && truth !== null ? mineIndexes(truth) : [],
+      inputs: game.inputs,
+      hints: game.hints,
+      startedAt: game.startedAt,
+      endedAt: game.endedAt
+    };
+  }
+  function revealTile(game, coord, now) {
+    if (game.status.kind === "awaitingFirstReveal") {
+      return firstReveal(game, coord, now);
+    }
+    if (game.status.kind !== "playing" || game.truth === null) return game;
+    const index = toIndex(game.truth.grid, coord);
+    const counted = countInput(game, now);
+    if (game.flags[index] === 1 || game.revealed[index] === 1) {
+      return wasteInput(counted);
+    }
+    return openWithInput(counted, [index], now);
+  }
+  function toggleFlag(game, coord, now) {
+    if (game.status.kind !== "playing" || game.truth === null) return game;
+    const index = toIndex(game.truth.grid, coord);
+    const counted = countInput(game, now);
+    if (game.revealed[index] === 1) {
+      return wasteInput(counted);
+    }
+    const flags = game.flags.slice();
+    flags[index] = flags[index] === 1 ? 0 : 1;
+    return {
+      ...counted,
+      flags,
+      revision: counted.revision + 1,
+      inputs: validInput(counted)
+    };
+  }
+  function chordTile(game, coord, now) {
+    if (game.status.kind !== "playing" || game.truth === null) return game;
+    const truth = game.truth;
+    const index = toIndex(truth.grid, coord);
+    const counted = countInput(game, now);
+    if (game.revealed[index] !== 1) {
+      return wasteInput(counted);
+    }
+    const adjacent = truth.adjacent[index] ?? 0;
+    const neighbors = neighborsOf(truth.grid, index);
+    let flagCount = 0;
+    const candidates = [];
+    for (const neighbor of neighbors) {
+      if (game.flags[neighbor] === 1) {
+        flagCount += 1;
+      } else if (game.revealed[neighbor] !== 1) {
+        candidates.push(neighbor);
+      }
+    }
+    if (flagCount !== adjacent || candidates.length === 0) {
+      return wasteInput(counted);
+    }
+    const exploded = candidates.filter((candidate) => isMine(truth, candidate));
+    if (exploded.length > 0) {
+      return {
+        ...counted,
+        revision: counted.revision + 1,
+        inputs: validInput(counted),
+        status: { kind: "lost", exploded },
+        endedAt: now
+      };
+    }
+    const outcome = revealCells(truth, game, candidates);
+    const next = {
+      ...counted,
+      revision: counted.revision + 1,
+      inputs: validInput(counted),
+      revealed: outcome.revealed
+    };
+    return finishIfWon(next, now);
+  }
+  function applyAutoClick(game, coord) {
+    if (game.status.kind !== "preparingAutoStart" || game.truth === null) {
+      throw new Error("auto click is only valid while preparing the auto start");
+    }
+    const index = toIndex(game.truth.grid, coord);
+    if (game.revealed[index] === 1 || game.flags[index] === 1) {
+      throw new Error("auto click must target a closed, unflagged cell");
+    }
+    if (isMine(game.truth, index)) {
+      throw new Error("auto start attempted to open a mine");
+    }
+    const outcome = revealCells(game.truth, game, [index]);
+    if (outcome.opened.length === 0) {
+      throw new Error("auto click must reveal at least one cell");
+    }
+    const revealed = outcome.revealed;
+    const next = {
+      ...game,
+      revision: game.revision + 1,
+      revealed
+    };
+    if (allSafeRevealed(game.truth, revealed)) {
+      return { ...next, status: { kind: "autoCleared" } };
+    }
+    return next;
+  }
+  function beginAutoPlay(game, report) {
+    if (game.status.kind !== "preparingAutoStart" || game.truth === null) {
+      throw new Error("auto handoff requires a prepared auto board");
+    }
+    const baseline = toPlayerSnapshot(game);
+    return {
+      ...game,
+      status: { kind: "playing" },
+      autoStart: report,
+      baseline
+    };
+  }
+  function applyHintReveal(game, coord, now, kind) {
+    if (game.status.kind !== "playing" || game.truth === null) return game;
+    const truth = game.truth;
+    const index = toIndex(truth.grid, coord);
+    if (game.revealed[index] === 1 || game.flags[index] === 1) {
+      return game;
+    }
+    if (isMine(truth, index)) {
+      return game;
+    }
+    const outcome = revealCells(truth, game, [index]);
+    if (outcome.opened.length === 0) return game;
+    const next = {
+      ...game,
+      revision: game.revision + 1,
+      revealed: outcome.revealed,
+      hints: kind === "deduced" ? { ...game.hints, deduced: game.hints.deduced + 1 } : { ...game.hints, rescue: game.hints.rescue + 1 }
+    };
+    return finishIfWon(next, now);
+  }
+  function primaryAction(game, coord, now) {
+    if (game.status.kind === "playing" && game.truth !== null) {
+      const index = toIndex(game.truth.grid, coord);
+      if (game.revealed[index] === 1) return chordTile(game, coord, now);
+    }
+    return revealTile(game, coord, now);
+  }
+  function flaggedIndexes(flags) {
+    const result = [];
+    for (let index = 0; index < flags.length; index += 1) {
+      if (flags[index] === 1) result.push(index);
+    }
+    return result;
+  }
+  function mineIndexes(truth) {
+    const result = [];
+    for (let index = 0; index < truth.grid.count; index += 1) {
+      if (truth.mines[index] === 1) result.push(index);
+    }
+    return result;
+  }
+  function firstReveal(game, coord, now) {
+    if (game.config.startMode !== "classic" || game.truth !== null) {
+      throw new Error("classic first reveal requires an ungenerated board");
+    }
+    if (game.requiredFirstReveal !== null && !sameCoord(game.requiredFirstReveal, coord)) {
+      return game;
+    }
+    const truth = generateBoard(
+      {
+        mode: "classic",
+        width: game.config.width,
+        height: game.config.height,
+        mines: game.config.mines,
+        firstReveal: coord
+      },
+      game.seed
+    );
+    const index = toIndex(truth.grid, coord);
+    const counted = {
+      ...game,
+      truth,
+      status: { kind: "playing" },
+      firstReveal: coord,
+      startedAt: now,
+      inputs: {
+        total: game.inputs.total + 1,
+        valid: game.inputs.valid,
+        wasted: game.inputs.wasted
+      }
+    };
+    return openWithInput(counted, [index], now);
+  }
+  function openWithInput(game, starts, now) {
+    const truth = game.truth;
+    if (truth === null) return game;
+    const outcome = revealCells(truth, game, starts);
+    if (outcome.exploded.length > 0) {
+      return {
+        ...game,
+        revision: game.revision + 1,
+        inputs: validInput(game),
+        status: { kind: "lost", exploded: outcome.exploded },
+        endedAt: now
+      };
+    }
+    if (outcome.opened.length === 0) {
+      return game;
+    }
+    const next = {
+      ...game,
+      revision: game.revision + 1,
+      inputs: validInput(game),
+      revealed: outcome.revealed
+    };
+    const withBaseline = next.baseline === null && next.autoStart === null ? { ...next, baseline: toPlayerSnapshot(next) } : next;
+    return finishIfWon(withBaseline, now);
+  }
+  function finishIfWon(game, now) {
+    if (game.truth === null) return game;
+    if (!allSafeRevealed(game.truth, game.revealed)) return game;
+    return { ...game, status: { kind: "won" }, endedAt: now };
+  }
+  function countInput(game, now) {
+    return {
+      ...game,
+      startedAt: game.startedAt ?? now,
+      inputs: {
+        total: game.inputs.total + 1,
+        valid: game.inputs.valid,
+        wasted: game.inputs.wasted
+      }
+    };
+  }
+  function wasteInput(game) {
+    return {
+      ...game,
+      inputs: { ...game.inputs, wasted: game.inputs.wasted + 1 }
+    };
+  }
+  function validInput(game) {
+    return { ...game.inputs, valid: game.inputs.valid + 1 };
+  }
+  function sameCoord(a, b) {
+    return a.row === b.row && a.col === b.col;
+  }
+
+  // src/solver/types.ts
+  var SOLVER_VERSION = "csp-v1";
+  var BUDGET_VERSION = "dfs200k-dp2m-v1";
+
+  // src/adapters/workerProtocol.ts
+  var WORKER_PROTOCOL_VERSION = 1;
+  function parseWorkerResponse(value, cellCount) {
+    if (!Number.isInteger(cellCount) || cellCount <= 0) return null;
+    if (!isRecord(value)) return null;
+    if (value.protocolVersion !== WORKER_PROTOCOL_VERSION) return null;
+    const gameId = stringField(value, "gameId");
+    const requestId = stringField(value, "requestId");
+    if (gameId === null || requestId === null) return null;
+    const boardRevision = nonNegativeInteger(value, "boardRevision");
+    if (boardRevision === null) return null;
+    if (value.type === "solveError") {
+      const message = stringField(value, "message");
+      if (message === null) return null;
+      return {
+        type: "solveError",
+        protocolVersion: WORKER_PROTOCOL_VERSION,
+        gameId,
+        boardRevision,
+        requestId,
+        message
+      };
+    }
+    if (value.type !== "solveResult") return null;
+    const result = parseSolveResult(value.result, cellCount);
+    if (result === null) return null;
+    return {
+      type: "solveResult",
+      protocolVersion: WORKER_PROTOCOL_VERSION,
+      gameId,
+      boardRevision,
+      requestId,
+      result
+    };
+  }
+  function isCurrentResponse(response, gameId, boardRevision, requestId) {
+    return response.gameId === gameId && response.boardRevision === boardRevision && response.requestId === requestId;
+  }
+  function parseSolveResult(value, cellCount) {
+    if (!isRecord(value)) return null;
+    const outcome = value.outcome;
+    if (outcome !== "complete" && outcome !== "incomplete" && outcome !== "inconsistent") {
+      return null;
+    }
+    const safe = parseIndexArray(value.safe, cellCount);
+    const mines = parseIndexArray(value.mines, cellCount);
+    const diagnostics = parseDiagnostics(value.diagnostics);
+    if (safe === null || mines === null || diagnostics === null) return null;
+    if (new Set(safe).size !== safe.length || new Set(mines).size !== mines.length) return null;
+    const safeSet = new Set(safe);
+    if (mines.some((index) => safeSet.has(index))) return null;
+    return { outcome, safe, mines, diagnostics };
+  }
+  function parseDiagnostics(value) {
+    if (!isRecord(value)) return null;
+    const solverVersion = stringField(value, "solverVersion");
+    const budgetVersion = stringField(value, "budgetVersion");
+    const dfsNodes = nonNegativeInteger(value, "dfsNodes");
+    const dpIterations = nonNegativeInteger(value, "dpIterations");
+    const maxDfsNodes = nonNegativeInteger(value, "maxDfsNodes");
+    const maxDpIterations = nonNegativeInteger(value, "maxDpIterations");
+    if (solverVersion !== SOLVER_VERSION || budgetVersion !== BUDGET_VERSION || dfsNodes === null || dpIterations === null || maxDfsNodes === null || maxDpIterations === null) {
+      return null;
+    }
+    return {
+      solverVersion,
+      budgetVersion,
+      dfsNodes,
+      dpIterations,
+      maxDfsNodes,
+      maxDpIterations
+    };
+  }
+  function parseIndexArray(value, cellCount) {
+    if (!Array.isArray(value)) return null;
+    const result = [];
+    for (const item of value) {
+      if (typeof item !== "number" || !Number.isInteger(item) || item < 0 || item >= cellCount) {
+        return null;
+      }
+      result.push(item);
+    }
+    return result;
+  }
+  function isRecord(value) {
+    return typeof value === "object" && value !== null && !Array.isArray(value);
+  }
+  function stringField(record, key) {
+    const value = record[key];
+    return typeof value === "string" && value.length > 0 ? value : null;
+  }
+  function nonNegativeInteger(record, key) {
+    const value = record[key];
+    return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : null;
+  }
+
+  // src/adapters/workerClient.ts
+  var REQUEST_TIMEOUT_MS = 15e3;
+  function createSolverClient(workerSource) {
+    const sourceAvailable = workerSource.trim().length > 0 && typeof Worker !== "undefined";
+    let url = null;
+    if (sourceAvailable) {
+      try {
+        const blob = new Blob([workerSource], { type: "text/javascript" });
+        url = URL.createObjectURL(blob);
+      } catch {
+        url = null;
+      }
+    }
+    return {
+      sourceAvailable: sourceAvailable && url !== null,
+      solve(request, signal) {
+        if (url === null) {
+          return Promise.resolve({
+            kind: "error",
+            message: "\uC774 \uBE0C\uB77C\uC6B0\uC800\uC5D0\uC11C\uB294 \uC778\uB77C\uC778 Worker\uB97C \uC2DC\uC791\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4."
+          });
+        }
+        if (signal?.aborted === true) return Promise.resolve({ kind: "aborted" });
+        const workerUrl = url;
+        return new Promise((resolve) => {
+          let worker;
+          try {
+            worker = new Worker(workerUrl);
+          } catch (error) {
+            resolve({
+              kind: "error",
+              message: error instanceof Error ? error.message : "Worker\uB97C \uC2DC\uC791\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4."
+            });
+            return;
+          }
+          let settled = false;
+          let timer = null;
+          const finish = (result) => {
+            if (settled) return;
+            settled = true;
+            if (timer !== null) clearTimeout(timer);
+            signal?.removeEventListener("abort", onAbort);
+            worker.terminate();
+            resolve(result);
+          };
+          const onAbort = () => {
+            finish({ kind: "aborted" });
+          };
+          signal?.addEventListener("abort", onAbort, { once: true });
+          worker.onmessage = (event) => {
+            const response = parseWorkerResponse(event.data, request.input.width * request.input.height);
+            if (response === null) {
+              finish({ kind: "error", message: "Worker \uC751\uB2F5 \uD615\uC2DD\uC774 \uC62C\uBC14\uB974\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4." });
+              return;
+            }
+            if (!isCurrentResponse(response, request.gameId, request.boardRevision, request.requestId)) {
+              finish({ kind: "error", message: "Worker \uC751\uB2F5 \uC2DD\uBCC4\uC790\uAC00 \uC694\uCCAD\uACFC \uB2E4\uB985\uB2C8\uB2E4." });
+              return;
+            }
+            if (response.type === "solveError") {
+              finish({ kind: "error", message: response.message });
+              return;
+            }
+            finish({ kind: "ok", result: response.result });
+          };
+          worker.onerror = (event) => {
+            finish({
+              kind: "error",
+              message: event.message.length > 0 ? event.message : "Worker \uC2E4\uD589 \uC911 \uC624\uB958\uAC00 \uBC1C\uC0DD\uD588\uC2B5\uB2C8\uB2E4."
+            });
+          };
+          timer = setTimeout(() => {
+            finish({ kind: "error", message: "\uD78C\uD2B8 \uACC4\uC0B0 \uC2DC\uAC04\uC774 \uCD08\uACFC\uB418\uC5C8\uC2B5\uB2C8\uB2E4." });
+          }, REQUEST_TIMEOUT_MS);
+          const message = {
+            type: "solve",
+            protocolVersion: WORKER_PROTOCOL_VERSION,
+            gameId: request.gameId,
+            boardRevision: request.boardRevision,
+            requestId: request.requestId,
+            input: request.input
+          };
+          try {
+            worker.postMessage(message);
+          } catch (error) {
+            finish({
+              kind: "error",
+              message: error instanceof Error ? error.message : "Worker \uC694\uCCAD\uC744 \uBCF4\uB0B4\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4."
+            });
+          }
+        });
+      },
+      dispose() {
+        if (url !== null) {
+          URL.revokeObjectURL(url);
+          url = null;
+        }
+      }
+    };
+  }
+
+  // src/adapters/highScores.ts
+  var HIGH_SCORE_STORAGE_KEY = "shp-minesweeper.high-scores.v1";
+  var HIGH_SCORE_LIMIT = 50;
+  var HIGH_SCORE_STORAGE_LIMIT = 500;
+  function highScoreConfigKey(config) {
+    const autoStartSettings = config.startMode !== "auto" || config.autoStartSettings === null ? null : config.autoStartSettings === void 0 ? "unknown" : [config.autoStartSettings.targetSafeCount, config.autoStartSettings.clickLimit];
+    return JSON.stringify([
+      config.width,
+      config.height,
+      config.mines,
+      config.startMode,
+      autoStartSettings
+    ]);
+  }
+  function loadHighScores(storage) {
+    if (storage === null) return { scores: [], available: false };
+    let raw;
+    try {
+      raw = storage.getItem(HIGH_SCORE_STORAGE_KEY);
+    } catch {
+      return { scores: [], available: false };
+    }
+    if (raw === null) return { scores: [], available: true };
+    try {
+      const value = JSON.parse(raw);
+      if (!isScoreDocument(value)) return { scores: [], available: true };
+      return { scores: rankHighScores(value.scores), available: true };
+    } catch {
+      return { scores: [], available: true };
+    }
+  }
+  function saveHighScores(storage, scores) {
+    if (storage === null) return false;
+    try {
+      storage.setItem(
+        HIGH_SCORE_STORAGE_KEY,
+        JSON.stringify({ schemaVersion: 1, scores: rankHighScores(scores) })
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  function rankHighScores(scores) {
+    const tracks = /* @__PURE__ */ new Map();
+    for (const score of scores) {
+      const key = `${highScoreConfigKey(score)}:${score.rescueHints > 0 ? "rescue" : "no-rescue"}`;
+      const track = tracks.get(key) ?? [];
+      track.push(score);
+      tracks.set(key, track);
+    }
+    const rankedTracks = [...tracks.entries()].map(([key, track]) => ({
+      key,
+      scores: track.sort((left, right) => left.elapsedMs - right.elapsedMs || left.wonAt.localeCompare(right.wonAt)).slice(0, HIGH_SCORE_LIMIT)
+    })).sort((left, right) => {
+      const leftNewest = newestWin(left.scores);
+      const rightNewest = newestWin(right.scores);
+      return rightNewest - leftNewest || left.key.localeCompare(right.key);
+    });
+    const ranked = [];
+    for (let rank = 0; rank < HIGH_SCORE_LIMIT && ranked.length < HIGH_SCORE_STORAGE_LIMIT; rank += 1) {
+      for (const track of rankedTracks) {
+        const score = track.scores[rank];
+        if (score !== void 0) ranked.push(score);
+        if (ranked.length === HIGH_SCORE_STORAGE_LIMIT) break;
+      }
+    }
+    return ranked;
+  }
+  function newestWin(scores) {
+    return scores.reduce((latest, score) => Math.max(latest, Date.parse(score.wonAt)), Number.NEGATIVE_INFINITY);
+  }
+  function isScoreDocument(value) {
+    if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+    const document2 = value;
+    return document2.schemaVersion === 1 && Array.isArray(document2.scores) && document2.scores.every(isHighScore);
+  }
+  function isHighScore(value) {
+    if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+    const score = value;
+    return typeof score.wonAt === "string" && Number.isFinite(Date.parse(score.wonAt)) && isNonNegativeInteger(score.elapsedMs) && isPositiveInteger(score.width) && score.width <= 40 && isPositiveInteger(score.height) && score.height <= 40 && score.width * score.height <= 1200 && isPositiveInteger(score.mines) && score.mines < score.width * score.height && (score.startMode === "auto" || score.startMode === "classic") && isValidAutoStartSettings(score) && isNonNegativeInteger(score.autoClicks) && isNonNegativeInteger(score.deducedHints) && isNonNegativeInteger(score.rescueHints);
+  }
+  function isValidAutoStartSettings(score) {
+    if (!("autoStartSettings" in score)) return true;
+    if (score.autoStartSettings === null) return true;
+    if (score.startMode !== "auto" || typeof score.autoStartSettings !== "object") return false;
+    const settings = score.autoStartSettings;
+    return isPositiveInteger(settings.targetSafeCount) && settings.targetSafeCount <= 20 && isPositiveInteger(settings.clickLimit) && settings.clickLimit <= 20;
+  }
+  function isPositiveInteger(value) {
+    return Number.isSafeInteger(value) && typeof value === "number" && value > 0;
+  }
+  function isNonNegativeInteger(value) {
+    return Number.isSafeInteger(value) && typeof value === "number" && value >= 0;
+  }
+
+  // src/assist/hint.ts
+  function decideHint(input) {
+    const { eligible, solve, rngState } = input;
+    if (eligible.length === 0) {
+      return { kind: "unavailable", reason: "noEligibleTile", rngState };
+    }
+    if (solve.outcome === "inconsistent") {
+      return { kind: "inconsistent", rngState };
+    }
+    const safe = new Set(solve.safe);
+    const proven = eligible.filter((index) => safe.has(index));
+    if (proven.length > 0) {
+      const picked2 = pickUniform(proven, rngState);
+      return { kind: "deduced", index: picked2.value, rngState: picked2.state };
+    }
+    if (solve.outcome === "incomplete") {
+      return { kind: "unavailable", reason: "incomplete", rngState };
+    }
+    const rescue = eligible.filter((index) => input.isActuallySafe(index));
+    if (rescue.length === 0) {
+      return { kind: "unavailable", reason: "noSafeEligibleTile", rngState };
+    }
+    const picked = pickUniform(rescue, rngState);
+    return { kind: "rescue", index: picked.value, rngState: picked.state };
+  }
+  function pickUniform(values, rngState) {
+    const draw = nextBelow(rngState, values.length);
+    const value = values[draw.value];
+    if (value === void 0) {
+      throw new Error("uniform hint pick exceeded its candidate list");
+    }
+    return { value, state: draw.state };
+  }
+
+  // src/assist/candidates.ts
+  function eligibleCandidates(snapshot) {
+    if (!snapshot.firstRevealDone) return [];
+    const grid = createGrid(snapshot.width, snapshot.height);
+    const revealed = /* @__PURE__ */ new Set();
+    for (const tile of snapshot.revealed) revealed.add(tile.index);
+    const flags = new Set(snapshot.flags);
+    const candidates = [];
+    for (let index = 0; index < grid.count; index += 1) {
+      if (revealed.has(index) || flags.has(index)) continue;
+      const adjacent = neighborsOf(grid, cellIndex(index));
+      if (adjacent.some((neighbor) => revealed.has(neighbor) || flags.has(neighbor))) {
+        candidates.push(index);
+      }
+    }
+    return candidates;
+  }
+
+  // src/assist/autostart.ts
+  async function runAutoStart(game, deps) {
+    if (game.status.kind !== "preparingAutoStart" || game.truth === null) {
+      return { game, report: game.autoStart, error: null };
+    }
+    if (game.config.startMode !== "auto") {
+      return { game, report: null, error: "\uC790\uB3D9 \uC2DC\uC791 \uC124\uC815\uC774 \uC5C6\uB294 \uAC8C\uC784\uC785\uB2C8\uB2E4." };
+    }
+    const settings = game.config.autoStart;
+    let current = game;
+    const clicks = [];
+    let rngState = initialRngState(deriveStreamSeed(current.seed, "auto"));
+    for (; ; ) {
+      if (deps.isCancelled?.() === true) return { game: current, report: null, error: null };
+      if (current.status.kind !== "preparingAutoStart" || current.truth === null) {
+        return { game: current, report: current.autoStart, error: null };
+      }
+      const picked = chooseAutoSafeCell(current.truth, current.revealed, current.flags, rngState);
+      if (picked === null) {
+        return { game: current, report: null, error: "\uC790\uB3D9 \uD074\uB9AD \uD6C4\uBCF4 \uC548\uC804 \uCE78\uC744 \uCC3E\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4." };
+      }
+      rngState = picked.rngState;
+      const coord = toCoord(current.truth.grid, picked.index);
+      current = applyAutoClick(current, coord);
+      clicks.push(coord);
+      deps.onProgress?.(current);
+      if (current.status.kind === "autoCleared") {
+        const report = {
+          autoClicks: clicks,
+          openedByAuto: countRevealed(current.revealed),
+          goalK: settings.targetSafeCount,
+          clickLimit: settings.clickLimit,
+          halt: { kind: "autoCleared" },
+          handoffSafeCandidates: null,
+          analysisComplete: false
+        };
+        return { game: { ...current, autoStart: report }, report, error: null };
+      }
+      const snapshot = toPlayerSnapshot(current);
+      const eligible = eligibleCandidates(snapshot);
+      let solve;
+      try {
+        solve = await deps.solve(snapshot, {
+          gameId: current.gameId,
+          revision: current.revision
+        });
+      } catch {
+        if (deps.isCancelled?.() === true) return { game: current, report: null, error: null };
+        return handoffUnavailable(current, clicks, settings, "\uC790\uB3D9 \uC2DC\uC791 \uBD84\uC11D\uC744 \uC644\uB8CC\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4.");
+      }
+      if (deps.isCancelled?.() === true) return { game: current, report: null, error: null };
+      if (solve.outcome === "inconsistent") {
+        return {
+          game: current,
+          report: null,
+          error: "\uC790\uB3D9 \uC2DC\uC791 \uBD84\uC11D \uACB0\uACFC\uAC00 \uC77C\uAD00\uB418\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4. \uC0C8 \uAC8C\uC784\uC744 \uC2DC\uC791\uD574 \uC8FC\uC138\uC694."
+        };
+      }
+      const eligibleSet = new Set(eligible);
+      const proven = [...new Set(solve.safe)].filter((index) => eligibleSet.has(index));
+      const analysisComplete = solve.outcome === "complete";
+      if (proven.length >= settings.targetSafeCount) {
+        const report = {
+          autoClicks: clicks,
+          openedByAuto: countRevealed(current.revealed),
+          goalK: settings.targetSafeCount,
+          clickLimit: settings.clickLimit,
+          halt: {
+            kind: "targetReached",
+            provenSafeCandidates: proven.length,
+            analysisComplete
+          },
+          handoffSafeCandidates: proven.length,
+          analysisComplete
+        };
+        return { game: beginAutoPlay(current, report), report, error: null };
+      }
+      if (clicks.length >= settings.clickLimit) {
+        const report = {
+          autoClicks: clicks,
+          openedByAuto: countRevealed(current.revealed),
+          goalK: settings.targetSafeCount,
+          clickLimit: settings.clickLimit,
+          halt: {
+            kind: "clickLimit",
+            provenSafeCandidates: proven.length,
+            analysisComplete
+          },
+          handoffSafeCandidates: proven.length,
+          analysisComplete
+        };
+        return { game: beginAutoPlay(current, report), report, error: null };
+      }
+    }
+  }
+  function chooseAutoSafeCell(truth, revealed, flags, rngState) {
+    const candidates = [];
+    for (let index2 = 0; index2 < truth.grid.count; index2 += 1) {
+      if (truth.mines[index2] === 1) continue;
+      if (revealed[index2] === 1 || flags[index2] === 1) continue;
+      candidates.push(index2);
+    }
+    if (candidates.length === 0) return null;
+    const draw = nextBelow(rngState, candidates.length);
+    const index = candidates[draw.value];
+    if (index === void 0) throw new Error("auto click pick exceeded its candidate list");
+    return { index, rngState: draw.state };
+  }
+  function handoffUnavailable(game, clicks, settings, error) {
+    const report = {
+      autoClicks: clicks,
+      openedByAuto: countRevealed(game.revealed),
+      goalK: settings.targetSafeCount,
+      clickLimit: settings.clickLimit,
+      halt: { kind: "analysisUnavailable" },
+      handoffSafeCandidates: null,
+      analysisComplete: false
+    };
+    return { game: beginAutoPlay(game, report), report, error };
+  }
+
+  // src/solver/snapshot.ts
+  function solverInputFromSnapshot(snapshot) {
+    return {
+      width: snapshot.width,
+      height: snapshot.height,
+      totalMines: snapshot.mines,
+      revealedNumbers: snapshot.revealed.map((tile) => ({
+        index: tile.index,
+        adjacent: tile.adjacent
+      }))
+    };
+  }
+
+  // src/settings.ts
+  var PRESETS = {
+    beginner: { label: "\uCD08\uAE09", width: 9, height: 9, mines: 10 },
+    intermediate: { label: "\uC911\uAE09", width: 16, height: 16, mines: 40 },
+    expert: { label: "\uACE0\uAE09", width: 30, height: 16, mines: 99 }
+  };
+  var DEFAULT_DIFFICULTY = "expert";
+  var DEFAULT_SETTINGS = {
+    difficulty: DEFAULT_DIFFICULTY,
+    customWidth: 30,
+    customHeight: 16,
+    customMines: 99,
+    autoStartEnabled: true,
+    targetSafeCount: 10,
+    clickLimit: 20
+  };
+  function validateSettings(settings) {
+    const board = boardFor(settings);
+    const dimensionError = validateDimensions(board.width, board.height);
+    if (dimensionError !== null) return { ok: false, message: dimensionError };
+    try {
+      assertMineCount(board.mines, board.width * board.height);
+    } catch {
+      return {
+        ok: false,
+        message: `\uC9C0\uB8B0 \uC218\uB294 1 \uC774\uC0C1 ${board.width * board.height - 1} \uC774\uD558\uC5EC\uC57C \uD569\uB2C8\uB2E4.`
+      };
+    }
+    if (settings.autoStartEnabled) {
+      if (!Number.isInteger(settings.targetSafeCount) || settings.targetSafeCount < 1 || settings.targetSafeCount > 20) {
+        return { ok: false, message: "\uBAA9\uD45C \uD655\uC815 \uC548\uC804 \uCE78 \uC218 K\uB294 1\u201320\uC758 \uC815\uC218\uC5EC\uC57C \uD569\uB2C8\uB2E4." };
+      }
+      if (!Number.isInteger(settings.clickLimit) || settings.clickLimit < 1 || settings.clickLimit > 20) {
+        return { ok: false, message: "\uC790\uB3D9 \uD074\uB9AD \uC0C1\uD55C A\uB294 1\u201320\uC758 \uC815\uC218\uC5EC\uC57C \uD569\uB2C8\uB2E4." };
+      }
+    }
+    const config = settings.autoStartEnabled ? {
+      width: board.width,
+      height: board.height,
+      mines: board.mines,
+      startMode: "auto",
+      autoStart: {
+        targetSafeCount: settings.targetSafeCount,
+        clickLimit: settings.clickLimit
+      }
+    } : {
+      width: board.width,
+      height: board.height,
+      mines: board.mines,
+      startMode: "classic",
+      autoStart: null
+    };
+    return { ok: true, settings, config };
+  }
+  function boardFor(settings) {
+    if (settings.difficulty === "custom") {
+      return {
+        label: "\uC0AC\uC6A9\uC790 \uC815\uC758",
+        width: settings.customWidth,
+        height: settings.customHeight,
+        mines: settings.customMines
+      };
+    }
+    return PRESETS[settings.difficulty];
+  }
+  function validateDimensions(width, height) {
+    if (!Number.isInteger(width) || width < 2 || width > 40) {
+      return "\uAC00\uB85C\uB294 2\u201340\uC758 \uC815\uC218\uC5EC\uC57C \uD569\uB2C8\uB2E4.";
+    }
+    if (!Number.isInteger(height) || height < 2 || height > 40) {
+      return "\uC138\uB85C\uB294 2\u201340\uC758 \uC815\uC218\uC5EC\uC57C \uD569\uB2C8\uB2E4.";
+    }
+    if (width * height > 1200) {
+      return "\uBCF4\uB4DC\uB294 \uCD5C\uB300 1,200\uCE78\uC774\uC5B4\uC57C \uD569\uB2C8\uB2E4.";
+    }
+    return null;
+  }
+  function describeConfig(config) {
+    const start = config.startMode === "auto" ? `\uC790\uB3D9 \uC2DC\uC791 \xB7 K ${config.autoStart.targetSafeCount} / A ${config.autoStart.clickLimit}` : "\uD074\uB798\uC2DD";
+    return `${config.width}\xD7${config.height} / \uC9C0\uB8B0 ${config.mines} \xB7 ${start}`;
+  }
+
+  // src/app/effects.ts
+  function createSeed() {
+    const values = new Uint32Array(1);
+    crypto.getRandomValues(values);
+    const seed = values[0];
+    if (seed === void 0) throw new Error("crypto.getRandomValues returned no seed");
+    return seed;
+  }
+  function createGameId() {
+    if (typeof crypto.randomUUID === "function") {
+      return crypto.randomUUID();
+    }
+    const values = new Uint32Array(4);
+    crypto.getRandomValues(values);
+    return Array.from(values, (value) => value.toString(16).padStart(8, "0")).join("");
+  }
+  function monotonicNow() {
+    return performance.now();
+  }
+  function utcNowIso() {
+    return (/* @__PURE__ */ new Date()).toISOString();
+  }
+
+  // src/ui/app.ts
+  var SOLVER_WORKER_SOURCE = true ? '"use strict";\n(() => {\n  // src/solver/types.ts\n  var SOLVER_VERSION = "csp-v1";\n  var BUDGET_VERSION = "dfs200k-dp2m-v1";\n  var DEFAULT_SOLVER_BUDGET = {\n    maxDfsNodes: 2e5,\n    maxDpIterations: 2e6\n  };\n  var SolverInputError = class extends Error {\n    constructor(message) {\n      super(message);\n      this.name = "SolverInputError";\n    }\n  };\n\n  // src/domain/grid.ts\n  function assertPositiveInteger(value, name) {\n    if (!Number.isInteger(value) || value <= 0) {\n      throw new RangeError(`${name} must be a positive integer`);\n    }\n  }\n  function createGrid(width, height) {\n    assertPositiveInteger(width, "width");\n    assertPositiveInteger(height, "height");\n    const count = width * height;\n    const neighbors = [];\n    for (let row = 0; row < height; row += 1) {\n      for (let col = 0; col < width; col += 1) {\n        const adjacent = [];\n        for (let dr = -1; dr <= 1; dr += 1) {\n          for (let dc = -1; dc <= 1; dc += 1) {\n            if (dr === 0 && dc === 0) continue;\n            const nextRow = row + dr;\n            const nextCol = col + dc;\n            if (nextRow < 0 || nextRow >= height) continue;\n            if (nextCol < 0 || nextCol >= width) continue;\n            adjacent.push(cellIndex(nextRow * width + nextCol));\n          }\n        }\n        neighbors.push(adjacent);\n      }\n    }\n    return { width, height, count, neighbors };\n  }\n  function cellIndex(value) {\n    if (!Number.isInteger(value) || value < 0) {\n      throw new RangeError("cell index must be a non-negative integer");\n    }\n    return value;\n  }\n  function neighborsOf(grid, index) {\n    const adjacent = grid.neighbors[index];\n    if (adjacent === void 0) {\n      throw new RangeError("cell index is outside the grid");\n    }\n    return adjacent;\n  }\n\n  // src/solver/extract.ts\n  function extractProblem(input) {\n    validateShape(input);\n    const cellCount = input.width * input.height;\n    const revealed = new Uint8Array(cellCount);\n    const seen = /* @__PURE__ */ new Set();\n    for (const tile of input.revealedNumbers) {\n      if (seen.has(tile.index)) {\n        throw new SolverInputError("revealed cell indexes must be unique");\n      }\n      seen.add(tile.index);\n      if (!Number.isInteger(tile.adjacent) || tile.adjacent < 0 || tile.adjacent > 8) {\n        throw new SolverInputError("revealed adjacent count must be an integer in 0..8");\n      }\n      revealed[tile.index] = 1;\n    }\n    const closed = [];\n    for (let index = 0; index < cellCount; index += 1) {\n      if (revealed[index] !== 1) closed.push(index);\n    }\n    if (input.totalMines > closed.length) {\n      return { kind: "inconsistent" };\n    }\n    const grid = createGrid(input.width, input.height);\n    const normalized = /* @__PURE__ */ new Map();\n    for (const tile of input.revealedNumbers) {\n      const vars = [];\n      for (const neighbor of neighborsOf(grid, cellIndex(tile.index))) {\n        if (revealed[neighbor] !== 1) vars.push(neighbor);\n      }\n      vars.sort((a, b) => a - b);\n      if (tile.adjacent > vars.length) {\n        return { kind: "inconsistent" };\n      }\n      if (vars.length === 0) {\n        if (tile.adjacent !== 0) return { kind: "inconsistent" };\n        continue;\n      }\n      const key = vars.join(",");\n      const existing = normalized.get(key);\n      if (existing !== void 0) {\n        if (existing.sum !== tile.adjacent) return { kind: "inconsistent" };\n        continue;\n      }\n      normalized.set(key, { vars, sum: tile.adjacent });\n    }\n    const constraints = [...normalized.values()].sort(compareConstraints);\n    return {\n      kind: "ok",\n      problem: {\n        cellCount,\n        totalMines: input.totalMines,\n        closed,\n        constraints\n      }\n    };\n  }\n  function validateShape(input) {\n    if (!Number.isInteger(input.width) || input.width <= 0) {\n      throw new SolverInputError("width must be a positive integer");\n    }\n    if (!Number.isInteger(input.height) || input.height <= 0) {\n      throw new SolverInputError("height must be a positive integer");\n    }\n    const cellCount = input.width * input.height;\n    if (!Number.isInteger(input.totalMines) || input.totalMines < 0 || input.totalMines > cellCount) {\n      throw new SolverInputError("totalMines must be an integer within the board");\n    }\n    if (!Array.isArray(input.revealedNumbers)) {\n      throw new SolverInputError("revealedNumbers must be an array");\n    }\n    for (const tile of input.revealedNumbers) {\n      if (!Number.isInteger(tile.index) || tile.index < 0 || tile.index >= cellCount) {\n        throw new SolverInputError("revealed cell index is outside the board");\n      }\n    }\n  }\n  function compareConstraints(a, b) {\n    const aFirst = a.vars[0] ?? -1;\n    const bFirst = b.vars[0] ?? -1;\n    if (aFirst !== bFirst) return aFirst - bFirst;\n    if (a.vars.length !== b.vars.length) return a.vars.length - b.vars.length;\n    return a.sum - b.sum;\n  }\n\n  // src/solver/solver.ts\n  function solve(input, budget = DEFAULT_SOLVER_BUDGET) {\n    const extracted = extractProblem(input);\n    if (extracted.kind === "inconsistent") {\n      return inconsistentResult(emptyMeter(budget));\n    }\n    return solveProblem(extracted.problem, budget);\n  }\n  function solveProblem(problem, budget = DEFAULT_SOLVER_BUDGET) {\n    const meter = emptyMeter(budget);\n    const normalized = normalizeProblem(problem);\n    if (normalized.kind === "inconsistent") {\n      return inconsistentResult(meter);\n    }\n    const propagation = propagate(normalized.problem);\n    if (propagation.kind === "inconsistent") {\n      return inconsistentResult(meter);\n    }\n    const { problem: reduced, fixedSafe, fixedMines, unknown } = propagation;\n    if (unknown.length === 0) {\n      return completeResult(fixedSafe, fixedMines, meter);\n    }\n    const split = splitComponents(unknown, reduced.constraints);\n    const remainingMines = reduced.totalMines - fixedMines.length;\n    const components = [];\n    for (const component of split.components) {\n      const enumerated = enumerateComponent(component, remainingMines, meter, budget);\n      if (enumerated === null) {\n        return incompleteResult(fixedSafe, fixedMines, meter);\n      }\n      if (enumerated.possibleKs.size === 0) {\n        return inconsistentResult(meter);\n      }\n      components.push(enumerated);\n    }\n    const joined = joinComponents(\n      components,\n      split.outsideVars,\n      remainingMines,\n      meter,\n      budget\n    );\n    if (joined === "aborted") {\n      return incompleteResult(fixedSafe, fixedMines, meter);\n    }\n    if (joined === "inconsistent") {\n      return inconsistentResult(meter);\n    }\n    const safe = new Set(fixedSafe);\n    const mines = new Set(fixedMines);\n    for (const index of joined.safe) safe.add(index);\n    for (const index of joined.mines) mines.add(index);\n    return completeResult([...safe], [...mines], meter);\n  }\n  function normalizeProblem(problem) {\n    if (!Number.isInteger(problem.cellCount) || problem.cellCount <= 0) {\n      throw new SolverInputError("cellCount must be a positive integer");\n    }\n    if (!Number.isInteger(problem.totalMines) || problem.totalMines < 0) {\n      throw new SolverInputError("totalMines must be a non-negative integer");\n    }\n    const closedSet = /* @__PURE__ */ new Set();\n    for (const index of problem.closed) {\n      if (!Number.isInteger(index) || index < 0 || index >= problem.cellCount) {\n        throw new SolverInputError("closed cell index is outside the board");\n      }\n      if (closedSet.has(index)) throw new SolverInputError("closed cells must be unique");\n      closedSet.add(index);\n    }\n    if (problem.totalMines > closedSet.size) return { kind: "inconsistent" };\n    const byKey = /* @__PURE__ */ new Map();\n    for (const constraint of problem.constraints) {\n      if (!Number.isInteger(constraint.sum) || constraint.sum < 0) {\n        throw new SolverInputError("constraint sum must be a non-negative integer");\n      }\n      const unique = /* @__PURE__ */ new Set();\n      for (const variable of constraint.vars) {\n        if (!closedSet.has(variable)) {\n          throw new SolverInputError("constraint references a non-closed cell");\n        }\n        if (unique.has(variable)) throw new SolverInputError("constraint variables must be unique");\n        unique.add(variable);\n      }\n      if (constraint.sum > unique.size) return { kind: "inconsistent" };\n      const vars = [...unique].sort((a, b) => a - b);\n      const key = vars.join(",");\n      const existing = byKey.get(key);\n      if (existing !== void 0) {\n        if (existing.sum !== constraint.sum) return { kind: "inconsistent" };\n        continue;\n      }\n      byKey.set(key, { vars, sum: constraint.sum });\n    }\n    const constraints = [...byKey.values()].sort((a, b) => {\n      const aFirst = a.vars[0] ?? -1;\n      const bFirst = b.vars[0] ?? -1;\n      if (aFirst !== bFirst) return aFirst - bFirst;\n      return a.vars.length - b.vars.length;\n    });\n    const closed = [...closedSet].sort((a, b) => a - b);\n    return {\n      kind: "ok",\n      problem: {\n        cellCount: problem.cellCount,\n        totalMines: problem.totalMines,\n        closed,\n        constraints\n      }\n    };\n  }\n  function propagate(problem) {\n    const state = new Int8Array(problem.cellCount);\n    state.fill(-1);\n    for (const index of problem.closed) state[index] = -1;\n    const assign = (index, value) => {\n      if (state[index] === -1) {\n        state[index] = value;\n        return { kind: "ok" };\n      }\n      return state[index] === value ? { kind: "ok" } : { kind: "inconsistent" };\n    };\n    let changed = true;\n    while (changed) {\n      changed = false;\n      let fixedMines2 = 0;\n      const unknownClosed = [];\n      for (const index of problem.closed) {\n        if (state[index] === 1) fixedMines2 += 1;\n        else if (state[index] === -1) unknownClosed.push(index);\n      }\n      const remainingMines = problem.totalMines - fixedMines2;\n      if (remainingMines < 0 || remainingMines > unknownClosed.length) {\n        return { kind: "inconsistent" };\n      }\n      if (unknownClosed.length > 0 && remainingMines === 0) {\n        for (const index of unknownClosed) {\n          if (state[index] === -1) {\n            state[index] = 0;\n            changed = true;\n          }\n        }\n      } else if (unknownClosed.length > 0 && remainingMines === unknownClosed.length) {\n        for (const index of unknownClosed) {\n          if (state[index] === -1) {\n            state[index] = 1;\n            changed = true;\n          }\n        }\n      }\n      for (const constraint of problem.constraints) {\n        let fixedOnes = 0;\n        const unknownVars = [];\n        for (const variable of constraint.vars) {\n          if (state[variable] === 1) fixedOnes += 1;\n          else if (state[variable] === -1) unknownVars.push(variable);\n        }\n        const target = constraint.sum - fixedOnes;\n        if (target < 0 || target > unknownVars.length) {\n          return { kind: "inconsistent" };\n        }\n        if (unknownVars.length === 0) continue;\n        if (target === 0) {\n          for (const variable of unknownVars) {\n            if (state[variable] === 0) continue;\n            const result = assign(variable, 0);\n            if (result.kind === "inconsistent") return result;\n            changed = true;\n          }\n        } else if (target === unknownVars.length) {\n          for (const variable of unknownVars) {\n            if (state[variable] === 1) continue;\n            const result = assign(variable, 1);\n            if (result.kind === "inconsistent") return result;\n            changed = true;\n          }\n        }\n      }\n    }\n    const reducedByKey = /* @__PURE__ */ new Map();\n    for (const constraint of problem.constraints) {\n      const unknownVars = [];\n      let fixedOnes = 0;\n      for (const variable of constraint.vars) {\n        if (state[variable] === 1) fixedOnes += 1;\n        else if (state[variable] === -1) unknownVars.push(variable);\n      }\n      const target = constraint.sum - fixedOnes;\n      if (target < 0 || target > unknownVars.length) return { kind: "inconsistent" };\n      if (unknownVars.length === 0) {\n        if (target !== 0) return { kind: "inconsistent" };\n        continue;\n      }\n      const key = unknownVars.join(",");\n      const existing = reducedByKey.get(key);\n      if (existing !== void 0) {\n        if (existing.sum !== target) return { kind: "inconsistent" };\n        continue;\n      }\n      reducedByKey.set(key, { vars: unknownVars, sum: target });\n    }\n    const fixedSafe = [];\n    const fixedMines = [];\n    const unknown = [];\n    for (const index of problem.closed) {\n      if (state[index] === 0) fixedSafe.push(index);\n      else if (state[index] === 1) fixedMines.push(index);\n      else unknown.push(index);\n    }\n    return {\n      kind: "ok",\n      problem: {\n        cellCount: problem.cellCount,\n        totalMines: problem.totalMines,\n        closed: problem.closed,\n        constraints: [...reducedByKey.values()]\n      },\n      state,\n      fixedSafe,\n      fixedMines,\n      unknown\n    };\n  }\n  function splitComponents(unknown, constraints) {\n    const varConstraints = /* @__PURE__ */ new Map();\n    for (let constraintIndex = 0; constraintIndex < constraints.length; constraintIndex += 1) {\n      const constraint = constraints[constraintIndex];\n      if (constraint === void 0) continue;\n      for (const variable of constraint.vars) {\n        const existing = varConstraints.get(variable);\n        if (existing === void 0) varConstraints.set(variable, [constraintIndex]);\n        else existing.push(constraintIndex);\n      }\n    }\n    const visited = /* @__PURE__ */ new Set();\n    const components = [];\n    const outsideVars = [];\n    for (const variable of unknown) {\n      if (!varConstraints.has(variable)) {\n        outsideVars.push(variable);\n        continue;\n      }\n      if (visited.has(variable)) continue;\n      const componentVars = [];\n      const constraintIds = /* @__PURE__ */ new Set();\n      const stack = [variable];\n      visited.add(variable);\n      while (stack.length > 0) {\n        const current = stack.pop();\n        if (current === void 0) continue;\n        componentVars.push(current);\n        const ids = varConstraints.get(current);\n        if (ids === void 0) continue;\n        for (const id of ids) {\n          constraintIds.add(id);\n          const constraint = constraints[id];\n          if (constraint === void 0) continue;\n          for (const next of constraint.vars) {\n            if (!visited.has(next)) {\n              visited.add(next);\n              stack.push(next);\n            }\n          }\n        }\n      }\n      componentVars.sort((a, b) => a - b);\n      const componentConstraints = [...constraintIds].sort((a, b) => a - b).map((id) => constraints[id]).filter((constraint) => constraint !== void 0);\n      components.push({ vars: componentVars, constraints: componentConstraints });\n    }\n    return { components, outsideVars };\n  }\n  function emptyMeter(budget) {\n    if (!Number.isInteger(budget.maxDfsNodes) || budget.maxDfsNodes < 0) {\n      throw new SolverInputError("maxDfsNodes must be a non-negative integer");\n    }\n    if (!Number.isInteger(budget.maxDpIterations) || budget.maxDpIterations < 0) {\n      throw new SolverInputError("maxDpIterations must be a non-negative integer");\n    }\n    return {\n      dfsNodes: 0,\n      dpIterations: 0,\n      maxDfsNodes: budget.maxDfsNodes,\n      maxDpIterations: budget.maxDpIterations,\n      aborted: false\n    };\n  }\n  function spendDfs(meter, budget) {\n    meter.dfsNodes += 1;\n    if (meter.dfsNodes > budget.maxDfsNodes) {\n      meter.aborted = true;\n      return false;\n    }\n    return true;\n  }\n  function spendDp(meter, budget) {\n    meter.dpIterations += 1;\n    if (meter.dpIterations > budget.maxDpIterations) {\n      meter.aborted = true;\n      return false;\n    }\n    return true;\n  }\n  function enumerateComponent(component, remainingMines, meter, budget) {\n    const vars = component.vars;\n    const varToLocal = /* @__PURE__ */ new Map();\n    for (let index = 0; index < vars.length; index += 1) {\n      const variable = vars[index];\n      if (variable !== void 0) varToLocal.set(variable, index);\n    }\n    const constraintVars = [];\n    const constraintSums = [];\n    const varConstraintIds = Array.from({ length: vars.length }, () => []);\n    for (const constraint of component.constraints) {\n      const locals = [];\n      for (const variable of constraint.vars) {\n        const local = varToLocal.get(variable);\n        if (local === void 0) continue;\n        locals.push(local);\n      }\n      locals.sort((a, b) => a - b);\n      const constraintIndex = constraintVars.length;\n      constraintVars.push(locals);\n      constraintSums.push(constraint.sum);\n      for (const local of locals) {\n        const list = varConstraintIds[local];\n        if (list !== void 0) list.push(constraintIndex);\n      }\n    }\n    const values = new Int8Array(vars.length);\n    values.fill(-1);\n    const assignedMines = new Uint32Array(constraintVars.length);\n    const unassigned = new Uint32Array(constraintVars.length);\n    for (let index = 0; index < constraintVars.length; index += 1) {\n      unassigned[index] = constraintVars[index]?.length ?? 0;\n    }\n    const possibleKs = /* @__PURE__ */ new Set();\n    const supports = vars.map(() => ({ zero: /* @__PURE__ */ new Set(), one: /* @__PURE__ */ new Set() }));\n    const visit = (index, currentMines) => {\n      if (meter.aborted) return;\n      if (!spendDfs(meter, budget)) return;\n      if (index === vars.length) {\n        possibleKs.add(currentMines);\n        for (let variable = 0; variable < vars.length; variable += 1) {\n          const support = supports[variable];\n          if (support === void 0) continue;\n          if (values[variable] === 1) support.one.add(currentMines);\n          else support.zero.add(currentMines);\n        }\n        return;\n      }\n      const constraintIds = varConstraintIds[index] ?? [];\n      for (const candidate of [0, 1]) {\n        if (meter.aborted) return;\n        if (candidate === 1 && currentMines + 1 > remainingMines) continue;\n        let valid = true;\n        for (const constraintId of constraintIds) {\n          const target = constraintSums[constraintId] ?? 0;\n          const nextAssigned = (assignedMines[constraintId] ?? 0) + (candidate === 1 ? 1 : 0);\n          const nextUnassigned = (unassigned[constraintId] ?? 0) - 1;\n          if (nextAssigned > target || nextAssigned + nextUnassigned < target) {\n            valid = false;\n          }\n        }\n        if (valid) {\n          values[index] = candidate;\n          for (const constraintId of constraintIds) {\n            unassigned[constraintId] = (unassigned[constraintId] ?? 0) - 1;\n            if (candidate === 1) {\n              assignedMines[constraintId] = (assignedMines[constraintId] ?? 0) + 1;\n            }\n          }\n          visit(index + 1, currentMines + (candidate === 1 ? 1 : 0));\n          for (const constraintId of constraintIds) {\n            unassigned[constraintId] = (unassigned[constraintId] ?? 0) + 1;\n            if (candidate === 1) {\n              assignedMines[constraintId] = (assignedMines[constraintId] ?? 0) - 1;\n            }\n          }\n          values[index] = -1;\n        }\n        if (meter.aborted) return;\n      }\n    };\n    visit(0, 0);\n    if (meter.aborted) return null;\n    return { vars, possibleKs, supports };\n  }\n  function joinComponents(components, outsideVars, remainingMines, meter, budget) {\n    const outsideCount = outsideVars.length;\n    if (components.length === 0) {\n      if (remainingMines > outsideCount) return "inconsistent";\n      if (remainingMines === 0) return { safe: outsideVars, mines: [] };\n      if (remainingMines === outsideCount) return { safe: [], mines: outsideVars };\n      return { safe: [], mines: [] };\n    }\n    const prefix = [/* @__PURE__ */ new Set([0])];\n    for (const component of components) {\n      const previous = prefix[prefix.length - 1];\n      if (previous === void 0) return "inconsistent";\n      const next = /* @__PURE__ */ new Set();\n      for (const base of previous) {\n        for (const componentMines of component.possibleKs) {\n          if (!spendDp(meter, budget)) return "aborted";\n          const total = base + componentMines;\n          if (total <= remainingMines) next.add(total);\n        }\n      }\n      if (next.size === 0) return "inconsistent";\n      prefix.push(next);\n    }\n    const suffix = Array.from({ length: components.length + 1 }, () => /* @__PURE__ */ new Set());\n    const lastSuffix = suffix[components.length];\n    if (lastSuffix === void 0) return "inconsistent";\n    lastSuffix.add(0);\n    for (let index = components.length - 1; index >= 0; index -= 1) {\n      const component = components[index];\n      const rest = suffix[index + 1];\n      const next = suffix[index];\n      if (component === void 0 || rest === void 0 || next === void 0) {\n        return "inconsistent";\n      }\n      for (const componentMines of component.possibleKs) {\n        for (const restMines of rest) {\n          if (!spendDp(meter, budget)) return "aborted";\n          const total = componentMines + restMines;\n          if (total <= remainingMines) next.add(total);\n        }\n      }\n      if (next.size === 0) return "inconsistent";\n    }\n    const totalSums = prefix[components.length];\n    if (totalSums === void 0) return "inconsistent";\n    const outsideValues = /* @__PURE__ */ new Set();\n    for (const sum of totalSums) {\n      const outside = remainingMines - sum;\n      if (outside >= 0 && outside <= outsideCount) outsideValues.add(outside);\n    }\n    if (outsideValues.size === 0) return "inconsistent";\n    const safe = [];\n    const mines = [];\n    for (let componentIndex = 0; componentIndex < components.length; componentIndex += 1) {\n      const component = components[componentIndex];\n      const left = prefix[componentIndex];\n      const right = suffix[componentIndex + 1];\n      if (component === void 0 || left === void 0 || right === void 0) {\n        return "inconsistent";\n      }\n      const feasibleKs = /* @__PURE__ */ new Set();\n      for (const componentMines of component.possibleKs) {\n        let feasible = false;\n        for (const leftMines of left) {\n          for (const rightMines of right) {\n            if (!spendDp(meter, budget)) return "aborted";\n            const outside = remainingMines - componentMines - leftMines - rightMines;\n            if (outside >= 0 && outside <= outsideCount) {\n              feasible = true;\n              break;\n            }\n          }\n          if (feasible) break;\n        }\n        if (feasible) feasibleKs.add(componentMines);\n      }\n      if (feasibleKs.size === 0) return "inconsistent";\n      for (let variableIndex = 0; variableIndex < component.vars.length; variableIndex += 1) {\n        const variable = component.vars[variableIndex];\n        const support = component.supports[variableIndex];\n        if (variable === void 0 || support === void 0) return "inconsistent";\n        let canBeMine = false;\n        let canBeSafe = false;\n        for (const k of feasibleKs) {\n          if (support.one.has(k)) canBeMine = true;\n          if (support.zero.has(k)) canBeSafe = true;\n          if (canBeMine && canBeSafe) break;\n        }\n        if (!canBeMine && !canBeSafe) return "inconsistent";\n        if (!canBeMine) safe.push(variable);\n        else if (!canBeSafe) mines.push(variable);\n      }\n    }\n    if (outsideCount > 0 && outsideValues.size === 1) {\n      const outside = outsideValues.values().next().value;\n      if (outside === 0) safe.push(...outsideVars);\n      else if (outside === outsideCount) mines.push(...outsideVars);\n    }\n    return { safe, mines };\n  }\n  function completeResult(safe, mines, meter) {\n    return {\n      outcome: "complete",\n      safe: [...safe].sort((a, b) => a - b),\n      mines: [...mines].sort((a, b) => a - b),\n      diagnostics: diagnostics(meter)\n    };\n  }\n  function incompleteResult(safe, mines, meter) {\n    return {\n      outcome: "incomplete",\n      safe: [...safe].sort((a, b) => a - b),\n      mines: [...mines].sort((a, b) => a - b),\n      diagnostics: diagnostics(meter)\n    };\n  }\n  function inconsistentResult(meter) {\n    return {\n      outcome: "inconsistent",\n      safe: [],\n      mines: [],\n      diagnostics: diagnostics(meter)\n    };\n  }\n  function diagnostics(meter) {\n    return {\n      solverVersion: SOLVER_VERSION,\n      budgetVersion: BUDGET_VERSION,\n      dfsNodes: meter.dfsNodes,\n      dpIterations: meter.dpIterations,\n      maxDfsNodes: meter.maxDfsNodes,\n      maxDpIterations: meter.maxDpIterations\n    };\n  }\n\n  // src/adapters/workerProtocol.ts\n  var WORKER_PROTOCOL_VERSION = 1;\n  function parseWorkerRequest(value) {\n    if (!isRecord(value)) return null;\n    if (value.type !== "solve" || value.protocolVersion !== WORKER_PROTOCOL_VERSION) return null;\n    const gameId = stringField(value, "gameId");\n    const requestId = stringField(value, "requestId");\n    if (gameId === null || requestId === null) return null;\n    const boardRevision = nonNegativeInteger(value, "boardRevision");\n    if (boardRevision === null) return null;\n    const input = parseSolverInput(value.input);\n    if (input === null) return null;\n    return {\n      type: "solve",\n      protocolVersion: WORKER_PROTOCOL_VERSION,\n      gameId,\n      boardRevision,\n      requestId,\n      input\n    };\n  }\n  function parseSolverInput(value) {\n    if (!isRecord(value)) return null;\n    const width = positiveInteger(value, "width");\n    const height = positiveInteger(value, "height");\n    const totalMines = nonNegativeInteger(value, "totalMines");\n    if (width === null || height === null || totalMines === null) return null;\n    if (totalMines > width * height) return null;\n    if (!Array.isArray(value.revealedNumbers)) return null;\n    if (value.revealedNumbers.length > width * height) return null;\n    const revealedNumbers = [];\n    for (const item of value.revealedNumbers) {\n      if (!isRecord(item)) return null;\n      const index = nonNegativeInteger(item, "index");\n      const adjacent = nonNegativeInteger(item, "adjacent");\n      if (index === null || adjacent === null || index >= width * height || adjacent > 8) {\n        return null;\n      }\n      revealedNumbers.push({ index, adjacent });\n    }\n    return { width, height, totalMines, revealedNumbers };\n  }\n  function isRecord(value) {\n    return typeof value === "object" && value !== null && !Array.isArray(value);\n  }\n  function stringField(record, key) {\n    const value = record[key];\n    return typeof value === "string" && value.length > 0 ? value : null;\n  }\n  function positiveInteger(record, key) {\n    const value = record[key];\n    return typeof value === "number" && Number.isInteger(value) && value > 0 ? value : null;\n  }\n  function nonNegativeInteger(record, key) {\n    const value = record[key];\n    return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : null;\n  }\n\n  // src/adapters/solverWorker.ts\n  var scope = globalThis;\n  scope.onmessage = (event) => {\n    const request = parseWorkerRequest(event.data);\n    if (request === null) return;\n    try {\n      const result = solve(request.input, DEFAULT_SOLVER_BUDGET);\n      const response = {\n        type: "solveResult",\n        protocolVersion: WORKER_PROTOCOL_VERSION,\n        gameId: request.gameId,\n        boardRevision: request.boardRevision,\n        requestId: request.requestId,\n        result\n      };\n      scope.postMessage(response);\n    } catch (error) {\n      const response = {\n        type: "solveError",\n        protocolVersion: WORKER_PROTOCOL_VERSION,\n        gameId: request.gameId,\n        boardRevision: request.boardRevision,\n        requestId: request.requestId,\n        message: error instanceof Error ? error.message : "solver failed"\n      };\n      scope.postMessage(response);\n    }\n  };\n})();\n' : "";
+  var MinesweeperApp = class {
+    settings = { ...DEFAULT_SETTINGS };
+    game;
+    focusedIndex = 0;
+    flagMode = false;
+    notice = null;
+    timer = null;
+    hintRngState = 0;
+    hintRequest = null;
+    autoRequest = null;
+    autoStartPending = false;
+    autoStartClicks = 0;
+    hintedIndex = null;
+    requestSequence = 0;
+    solver = createSolverClient(SOLVER_WORKER_SOURCE);
+    root;
+    board;
+    boardScroll;
+    timerValue;
+    remainingValue;
+    statusValue;
+    statusLine;
+    autoReport;
+    gameMeta;
+    result;
+    resultTitle;
+    resultStats;
+    highScoreDialog;
+    highScoreConfigSelect;
+    noRescueHighScoreList;
+    rescueHighScoreList;
+    highScoreStorageStatus;
+    highScoreStorage;
+    highScores = [];
+    highScoreStorageAvailable = true;
+    boardResizeObserver;
+    hintButton;
+    flagButton;
+    autoStartToggle;
+    targetSafeInput;
+    clickLimitInput;
+    cellButtons = [];
+    constructor(root2) {
+      this.root = root2;
+      this.root.innerHTML = LAYOUT;
+      this.board = mustQuery(this.root, "#board");
+      this.boardScroll = mustQuery(this.root, "#board-scroll");
+      this.boardResizeObserver = new ResizeObserver(() => this.scaleBoard());
+      this.highScoreStorage = getLocalStorage();
+      const storedScores = loadHighScores(this.highScoreStorage);
+      this.highScores = [...storedScores.scores];
+      this.highScoreStorageAvailable = storedScores.available;
+      this.highScoreDialog = mustQuery(this.root, "#high-scores-dialog");
+      this.highScoreConfigSelect = mustQuery(this.root, "#high-score-config");
+      this.noRescueHighScoreList = mustQuery(this.root, "#no-rescue-high-score-list");
+      this.rescueHighScoreList = mustQuery(this.root, "#rescue-high-score-list");
+      this.highScoreStorageStatus = mustQuery(this.root, "#high-score-storage-status");
+      this.timerValue = mustQuery(this.root, "#timer-value");
+      this.remainingValue = mustQuery(this.root, "#remaining-value");
+      this.statusValue = mustQuery(this.root, "#status-value");
+      this.statusLine = mustQuery(this.root, "#status-line");
+      this.autoReport = mustQuery(this.root, "#auto-start-report");
+      this.gameMeta = mustQuery(this.root, "#game-meta");
+      this.result = mustQuery(this.root, "#result");
+      this.resultTitle = mustQuery(this.root, "#result-title");
+      this.resultStats = mustQuery(this.root, "#result-stats");
+      this.hintButton = mustQuery(this.root, "#hint-button");
+      this.flagButton = mustQuery(this.root, "#flag-button");
+      this.autoStartToggle = mustQuery(this.root, "#auto-start-enabled");
+      this.targetSafeInput = mustQuery(this.root, "#target-safe-count");
+      this.clickLimitInput = mustQuery(this.root, "#click-limit");
+      this.syncSettingsForm();
+      this.game = this.makeGame(this.defaultConfig());
+      this.bindControls();
+      this.buildBoard();
+      this.boardResizeObserver.observe(this.boardScroll);
+      this.render();
+      this.bindLifecycle();
+      this.beginAutoStart();
+    }
+    defaultConfig() {
+      const validation = validateSettings(this.settings);
+      if (!validation.ok) {
+        throw new Error(`invalid default settings: ${validation.message}`);
+      }
+      return validation.config;
+    }
+    makeGame(config) {
+      const seed = createSeed();
+      this.hintRngState = initialRngState(deriveStreamSeed(seed, "hint"));
+      return createGame({
+        gameId: createGameId(),
+        seed,
+        config
+      });
+    }
+    syncSettingsForm() {
+      this.autoStartToggle.checked = this.settings.autoStartEnabled;
+      this.targetSafeInput.value = String(this.settings.targetSafeCount);
+      this.clickLimitInput.value = String(this.settings.clickLimit);
+    }
+    bindControls() {
+      mustQuery(this.root, "#new-game").addEventListener("click", () => {
+        this.startNewGameFromControls();
+      });
+      mustQuery(this.root, "#new-game-result").addEventListener("click", () => {
+        this.startNewGameFromControls();
+      });
+      mustQuery(this.root, "#high-scores-button").addEventListener("click", () => {
+        this.showHighScores();
+      });
+      mustQuery(this.root, "#high-scores-result").addEventListener("click", () => {
+        this.showHighScores();
+      });
+      mustQuery(this.root, "#high-scores-close").addEventListener("click", () => {
+        this.highScoreDialog.close();
+      });
+      this.highScoreConfigSelect.addEventListener("change", () => this.renderHighScores());
+      this.flagButton.addEventListener("click", () => {
+        this.flagMode = !this.flagMode;
+        this.flagButton.setAttribute("aria-pressed", String(this.flagMode));
+        this.flagButton.textContent = this.flagMode ? "\uAE43\uBC1C \uBAA8\uB4DC: \uCF2C" : "\uAE43\uBC1C \uBAA8\uB4DC: \uB054";
+        this.setNotice(
+          this.flagMode ? "\uD130\uCE58/\uD074\uB9AD\uC774 \uAE43\uBC1C\uC744 \uD1A0\uAE00\uD569\uB2C8\uB2E4." : "\uD130\uCE58/\uD074\uB9AD\uC774 \uCE78\uC744 \uC5FD\uB2C8\uB2E4.",
+          "neutral"
+        );
+      });
+      mustQuery(this.root, "#difficulty").addEventListener("change", (event) => {
+        const target = event.target;
+        if (!(target instanceof HTMLSelectElement)) return;
+        this.syncCustomVisibility(target.value);
+        this.setNotice("\uC124\uC815 \uBCC0\uACBD\uC740 \uB2E4\uC74C \uD310\uBD80\uD130 \uC801\uC6A9\uB429\uB2C8\uB2E4.", "neutral");
+      });
+      for (const input of this.root.querySelectorAll(
+        "#custom-width, #custom-height, #custom-mines, #auto-start-enabled, #target-safe-count, #click-limit"
+      )) {
+        input.addEventListener("change", () => {
+          this.setNotice("\uC124\uC815 \uBCC0\uACBD\uC740 \uB2E4\uC74C \uD310\uBD80\uD130 \uC801\uC6A9\uB429\uB2C8\uB2E4.", "neutral");
+        });
+      }
+      this.board.addEventListener("click", (event) => {
+        const index = this.cellIndexFromEvent(event);
+        if (index === null) return;
+        this.handlePrimary(index);
+      });
+      this.board.addEventListener("contextmenu", (event) => {
+        event.preventDefault();
+        const index = this.cellIndexFromEvent(event);
+        if (index === null) return;
+        this.handleFlag(index);
+      });
+      this.board.addEventListener("keydown", (event) => {
+        this.handleBoardKey(event);
+      });
+      this.board.addEventListener("focusin", (event) => {
+        const button = event.target;
+        if (!(button instanceof HTMLButtonElement) || !button.classList.contains("cell")) return;
+        const index = Number(button.dataset.index);
+        if (Number.isInteger(index) && index >= 0 && index < this.cellButtons.length) {
+          this.focusedIndex = index;
+          this.updateTabStops();
+        }
+      });
+      this.hintButton.addEventListener("click", () => {
+        void this.handleHint();
+      });
+    }
+    startNewGameFromControls() {
+      const difficulty = mustQuery(this.root, "#difficulty").value;
+      const candidate = {
+        ...this.settings,
+        difficulty,
+        customWidth: readInteger(this.root, "#custom-width"),
+        customHeight: readInteger(this.root, "#custom-height"),
+        customMines: readInteger(this.root, "#custom-mines"),
+        autoStartEnabled: this.autoStartToggle.checked,
+        targetSafeCount: readInteger(this.root, "#target-safe-count"),
+        clickLimit: readInteger(this.root, "#click-limit")
+      };
+      const validation = validateSettings(candidate);
+      if (!validation.ok) {
+        this.setNotice(validation.message, "error");
+        return;
+      }
+      this.cancelAutoStart();
+      this.cancelHintRequest();
+      this.stopTimer();
+      this.settings = validation.settings;
+      this.game = this.makeGame(validation.config);
+      this.focusedIndex = 0;
+      this.notice = null;
+      this.autoStartClicks = 0;
+      this.hintedIndex = null;
+      this.buildBoard();
+      this.render();
+      this.beginAutoStart();
+    }
+    syncCustomVisibility(difficulty) {
+      const fields = mustQuery(this.root, "#custom-fields");
+      fields.hidden = difficulty !== "custom";
+      if (difficulty === "custom") return;
+      const preset = PRESETS[difficulty];
+      const width = mustQuery(this.root, "#custom-width");
+      const height = mustQuery(this.root, "#custom-height");
+      const mines = mustQuery(this.root, "#custom-mines");
+      width.value = String(preset.width);
+      height.value = String(preset.height);
+      mines.value = String(preset.mines);
+    }
+    buildBoard() {
+      this.board.textContent = "";
+      const width = this.game.config.width;
+      const height = this.game.config.height;
+      this.board.style.setProperty("--cols", String(width));
+      this.scaleBoard();
+      this.board.setAttribute("aria-rowcount", String(height));
+      this.board.setAttribute("aria-colcount", String(width));
+      const buttons = [];
+      for (let index = 0; index < width * height; index += 1) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "cell closed";
+        button.dataset.index = String(index);
+        button.setAttribute("role", "gridcell");
+        button.setAttribute("aria-rowindex", String(Math.floor(index / width) + 1));
+        button.setAttribute("aria-colindex", String(index % width + 1));
+        button.tabIndex = index === 0 ? 0 : -1;
+        buttons.push(button);
+      }
+      this.board.replaceChildren(...buttons);
+      this.cellButtons = buttons;
+      this.updateBoard();
+    }
+    scaleBoard() {
+      const columns = this.game.config.width;
+      const available = this.boardScroll.clientWidth - 12;
+      if (available <= 0) return;
+      let gap = 3;
+      let cell = Math.min(30, (available - (columns - 1) * gap) / columns);
+      if (cell < 24) {
+        gap = 2;
+        cell = Math.min(30, (available - (columns - 1) * gap) / columns);
+      }
+      if (cell < 18) {
+        gap = 1;
+        cell = Math.min(30, (available - (columns - 1) * gap) / columns);
+      }
+      this.board.style.setProperty("--cell", `${cell}px`);
+      this.board.style.setProperty("--cell-gap", `${gap}px`);
+      this.board.style.setProperty("--cell-font", `${Math.max(6, cell * 0.55)}px`);
+    }
+    updateBoard() {
+      const view = toGameView(this.game);
+      const ended = isFinished(this.game);
+      const preparing = this.game.status.kind === "preparingAutoStart";
+      const exploded = this.game.status.kind === "lost" ? new Set(this.game.status.exploded) : /* @__PURE__ */ new Set();
+      const mineSet = new Set(view.endedMines);
+      for (const cell of view.cells) {
+        const button = this.cellButtons[cell.index];
+        if (button === void 0) continue;
+        const row = Math.floor(cell.index / view.width) + 1;
+        const col = cell.index % view.width + 1;
+        const isMine2 = ended && mineSet.has(cell.index);
+        const isExploded = exploded.has(cell.index);
+        let className = "cell";
+        let text = "";
+        let label = `\uD589 ${row}, \uC5F4 ${col}`;
+        if (isMine2) {
+          className += isExploded ? " open mine exploded" : " open mine lost";
+          text = "\u2739";
+          label += isExploded ? ", \uC5F4\uB9B0 \uC9C0\uB8B0" : ", \uC9C0\uB8B0";
+        } else if (cell.state === "open") {
+          className += " open";
+          const adjacent = cell.adjacent ?? 0;
+          if (adjacent > 0) {
+            className += ` n${adjacent}`;
+            text = String(adjacent);
+            label += `, \uC5F4\uB9BC, ${adjacent} \uC778\uC811 \uC9C0\uB8B0`;
+          } else {
+            text = "";
+            label += ", \uC5F4\uB9BC, \uBE48 \uCE78";
+          }
+        } else if (cell.state === "flagged") {
+          className += " flagged";
+          text = "\u2691";
+          label += ", \uAE43\uBC1C";
+          if (this.game.status.kind === "awaitingFirstReveal") {
+            label += " (\uCCAB \uACF5\uAC1C \uC804\uC5D0\uB294 \uC0AC\uC6A9\uD560 \uC218 \uC5C6\uC74C)";
+          }
+        } else {
+          className += " closed";
+          text = "";
+          label += ", \uB2EB\uD78C \uCE78";
+        }
+        if (this.hintedIndex === cell.index) className += " hinted";
+        button.className = className;
+        button.textContent = text;
+        button.setAttribute("aria-label", label);
+        button.setAttribute("aria-disabled", String(ended || preparing));
+        button.tabIndex = cell.index === this.focusedIndex ? 0 : -1;
+      }
+    }
+    handlePrimary(index) {
+      if (this.game.status.kind === "preparingAutoStart") {
+        this.setNotice("\uC790\uB3D9 \uC2DC\uC791\uC744 \uC900\uBE44\uD558\uB294 \uC911\uC785\uB2C8\uB2E4. \uC7A0\uC2DC \uAE30\uB2E4\uB824 \uC8FC\uC138\uC694.", "neutral");
+        return;
+      }
+      if (isFinished(this.game)) return;
+      if (this.game.status.kind === "awaitingFirstReveal") {
+        const before2 = this.game;
+        const next2 = revealTile(before2, this.coordFromIndex(index), monotonicNow());
+        this.commitBoardInput(before2, next2, "\uCCAB \uACF5\uAC1C\uB294 \uC9C0\uC815\uB41C \uCE78\uC5D0\uC11C\uB9CC \uAC00\uB2A5\uD569\uB2C8\uB2E4.");
+        return;
+      }
+      const before = this.game;
+      const coord = this.coordFromIndex(index);
+      const next = this.flagMode ? toggleFlag(before, coord, monotonicNow()) : primaryAction(before, coord, monotonicNow());
+      this.commitBoardInput(
+        before,
+        next,
+        this.flagMode ? "\uC5F4\uB9B0 \uCE78\uC5D0\uB294 \uAE43\uBC1C\uC744 \uB193\uC744 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4." : "\uC5F4\uB9B0 \uCE78\uC774\uAC70\uB098 \uAE43\uBC1C\uC774\uB77C \uC774 \uC785\uB825\uC740 \uB0AD\uBE44\uB85C \uAE30\uB85D\uB429\uB2C8\uB2E4."
+      );
+    }
+    handleFlag(index) {
+      if (this.game.status.kind === "preparingAutoStart") {
+        this.setNotice("\uC790\uB3D9 \uC2DC\uC791\uC744 \uC900\uBE44\uD558\uB294 \uC911\uC785\uB2C8\uB2E4. \uC7A0\uC2DC \uAE30\uB2E4\uB824 \uC8FC\uC138\uC694.", "neutral");
+        return;
+      }
+      if (isFinished(this.game)) return;
+      if (this.game.status.kind !== "playing") {
+        this.setNotice("\uD074\uB798\uC2DD \uCCAB \uACF5\uAC1C \uC804\uC5D0\uB294 \uAE43\uBC1C\uC744 \uC0AC\uC6A9\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.", "warning");
+        return;
+      }
+      const before = this.game;
+      const next = toggleFlag(before, this.coordFromIndex(index), monotonicNow());
+      this.commitBoardInput(before, next, "\uC5F4\uB9B0 \uCE78\uC5D0\uB294 \uAE43\uBC1C\uC744 \uB193\uC744 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.");
+    }
+    commitBoardInput(before, next, wasteMessage) {
+      const changed = next.revision !== before.revision || next.status.kind !== before.status.kind;
+      const cancelledHint = changed && this.hintRequest !== null;
+      if (changed) {
+        this.cancelHintRequest();
+        this.hintedIndex = null;
+      }
+      this.applyGame(next);
+      if (!changed) {
+        this.setNotice(wasteMessage, "warning");
+      } else if (cancelledHint && this.game.status.kind === "playing") {
+        this.setNotice("\uBCF4\uB4DC \uC785\uB825\uC73C\uB85C \uC9C4\uD589 \uC911\uC778 \uD78C\uD2B8 \uC694\uCCAD\uC744 \uCDE8\uC18C\uD588\uC2B5\uB2C8\uB2E4.", "neutral");
+      }
+    }
+    applyGame(next) {
+      const previousStatus = this.game.status.kind;
+      this.game = next;
+      this.syncTimer();
+      if (previousStatus !== "won" && next.status.kind === "won") this.recordHighScore(next);
+      this.notice = null;
+      this.updateBoard();
+      this.renderInfo();
+      if (previousStatus !== next.status.kind) {
+        if (next.status.kind === "won") {
+          this.setNotice("\uBAA8\uB4E0 \uC548\uC804 \uCE78\uC744 \uC5F4\uC5C8\uC2B5\uB2C8\uB2E4. \uC2B9\uB9AC!", "success");
+        } else if (next.status.kind === "lost") {
+          this.setNotice("\uC9C0\uB8B0\uB97C \uC5F4\uC5C8\uC2B5\uB2C8\uB2E4. \uD328\uBC30.", "error");
+        } else if (next.status.kind === "autoCleared") {
+          this.setNotice("\uC790\uB3D9 \uC2DC\uC791\uC774 \uBAA8\uB4E0 \uC548\uC804 \uCE78\uC744 \uC5F4\uC5C8\uC2B5\uB2C8\uB2E4. \uAE30\uB85D\uB418\uC9C0 \uC54A\uB294 \uD310\uC785\uB2C8\uB2E4.", "warning");
+        }
+      }
+    }
+    handleBoardKey(event) {
+      const target = event.target;
+      if (!(target instanceof HTMLButtonElement) || !target.classList.contains("cell")) return;
+      const index = Number(target.dataset.index);
+      if (!Number.isInteger(index) || index < 0 || index >= this.cellButtons.length) return;
+      const width = this.game.config.width;
+      const height = this.game.config.height;
+      const row = Math.floor(index / width);
+      const col = index % width;
+      let nextRow = row;
+      let nextCol = col;
+      switch (event.key) {
+        case "ArrowUp":
+          nextRow = Math.max(0, row - 1);
+          break;
+        case "ArrowDown":
+          nextRow = Math.min(height - 1, row + 1);
+          break;
+        case "ArrowLeft":
+          nextCol = Math.max(0, col - 1);
+          break;
+        case "ArrowRight":
+          nextCol = Math.min(width - 1, col + 1);
+          break;
+        case "Enter":
+        case " ":
+          event.preventDefault();
+          if (event.repeat) return;
+          this.handlePrimary(index);
+          return;
+        case "f":
+        case "F":
+          event.preventDefault();
+          if (event.repeat) return;
+          this.handleFlag(index);
+          return;
+        default:
+          return;
+      }
+      event.preventDefault();
+      const next = nextRow * width + nextCol;
+      if (next !== index) this.focusCell(next);
+    }
+    focusCell(index) {
+      this.focusedIndex = index;
+      this.updateTabStops();
+      const button = this.cellButtons[index];
+      button?.focus();
+    }
+    updateTabStops() {
+      for (let index = 0; index < this.cellButtons.length; index += 1) {
+        const button = this.cellButtons[index];
+        if (button !== void 0) {
+          button.tabIndex = index === this.focusedIndex ? 0 : -1;
+        }
+      }
+    }
+    render() {
+      this.updateBoard();
+      this.renderInfo();
+    }
+    renderInfo() {
+      const config = this.game.config;
+      this.gameMeta.textContent = describeConfig(config);
+      this.timerValue.textContent = formatElapsed(elapsedMs(this.game, monotonicNow()));
+      const flagCount = this.game.flags.reduce((total, value) => total + value, 0);
+      this.remainingValue.textContent = String(config.mines - flagCount);
+      this.statusValue.textContent = this.autoStartPending ? "\uC790\uB3D9 \uC2DC\uC791 \uC900\uBE44" : statusLabel(this.game);
+      const hintPending = this.hintRequest !== null;
+      this.hintButton.disabled = this.game.status.kind !== "playing" || hintPending;
+      this.hintButton.textContent = hintPending ? "\uD78C\uD2B8 \uACC4\uC0B0 \uC911\u2026" : "\uD78C\uD2B8";
+      this.hintButton.title = hintPending ? "\uD604\uC7AC \uD310\uC758 \uD78C\uD2B8\uB97C \uACC4\uC0B0\uD558\uACE0 \uC788\uC2B5\uB2C8\uB2E4." : this.game.status.kind !== "playing" ? "\uC9C4\uD589 \uC911\uC778 \uD310\uC5D0\uC11C\uB9CC \uD78C\uD2B8\uB97C \uC0AC\uC6A9\uD560 \uC218 \uC788\uC2B5\uB2C8\uB2E4." : this.solver.sourceAvailable ? "\uACF5\uAC1C \uC815\uBCF4\uB85C \uD655\uC815 \uC548\uC804 \uCE78\uC744 \uCC3E\uC2B5\uB2C8\uB2E4." : "\uC774 \uBE0C\uB77C\uC6B0\uC800\uC5D0\uC11C\uB294 Worker \uD78C\uD2B8\uB97C \uC0AC\uC6A9\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.";
+      this.renderNotice();
+      this.renderAutoStartReport();
+      this.renderResult();
+    }
+    renderNotice() {
+      const text = this.notice?.text ?? guidanceFor(this.game);
+      const tone = this.notice?.tone ?? "neutral";
+      if (this.statusLine.dataset.tone !== tone) this.statusLine.dataset.tone = tone;
+      if (this.statusLine.textContent !== text) this.statusLine.textContent = text;
+    }
+    setNotice(text, tone) {
+      this.notice = { text, tone };
+      this.renderNotice();
+    }
+    renderAutoStartReport() {
+      if (this.autoStartPending) {
+        this.autoReport.hidden = false;
+        this.autoReport.dataset.tone = "neutral";
+        const text2 = `\uC790\uB3D9 \uC2DC\uC791 \uBD84\uC11D \uC911 \xB7 \uC790\uB3D9 \uD074\uB9AD ${this.autoStartClicks}\uD68C \xB7 \uC5F4\uB9B0 \uCE78 ${countRevealed(this.game.revealed)}`;
+        if (this.autoReport.textContent !== text2) this.autoReport.textContent = text2;
+        return;
+      }
+      const report = this.game.autoStart;
+      if (report === null) {
+        this.autoReport.hidden = true;
+        if (this.autoReport.textContent !== "") this.autoReport.textContent = "";
+        return;
+      }
+      this.autoReport.hidden = false;
+      this.autoReport.dataset.tone = report.halt.kind === "analysisUnavailable" ? "warning" : "neutral";
+      const text = describeStartReport(report);
+      if (this.autoReport.textContent !== text) this.autoReport.textContent = text;
+    }
+    renderResult() {
+      if (!isFinished(this.game)) {
+        this.result.hidden = true;
+        return;
+      }
+      this.result.hidden = false;
+      if (this.game.status.kind === "won") {
+        this.resultTitle.textContent = "\uC2B9\uB9AC";
+      } else if (this.game.status.kind === "lost") {
+        this.resultTitle.textContent = "\uD328\uBC30";
+      } else {
+        this.resultTitle.textContent = "\uC790\uB3D9 \uC644\uC8FC";
+      }
+      const items = [];
+      if (this.game.status.kind === "autoCleared") {
+        items.push(["\uC790\uB3D9 \uC2DC\uC791", "\uBAA8\uB4E0 \uC548\uC804 \uCE78\uC744 \uC790\uB3D9\uC73C\uB85C \uC5F4\uC5C8\uC2B5\uB2C8\uB2E4."]);
+        items.push(["\uAE30\uB85D", "\uC800\uC7A5\uD558\uC9C0 \uC54A\uC74C"]);
+      } else {
+        items.push(["\uC2DC\uAC04", formatElapsed(elapsedMs(this.game, monotonicNow()))]);
+        items.push([
+          "\uC785\uB825",
+          `${this.game.inputs.total} (\uC720\uD6A8 ${this.game.inputs.valid} / \uB0AD\uBE44 ${this.game.inputs.wasted})`
+        ]);
+        items.push(["\uD78C\uD2B8", `\uCD94\uB860 ${this.game.hints.deduced} / \uAD6C\uC81C ${this.game.hints.rescue}`]);
+        if (this.game.status.kind === "won" && this.game.startedAt === null) {
+          items.push(["\uAE30\uB85D", "\uCCAB \uC0AC\uB78C \uBCF4\uB4DC \uC785\uB825 \uC5C6\uC774 \uB05D\uB09C \uD310\uC740 \uC800\uC7A5\uD558\uC9C0 \uC54A\uC74C"]);
+        }
+      }
+      items.push([
+        "\uBCF4\uB4DC",
+        `${this.game.config.width}\xD7${this.game.config.height}, \uC9C0\uB8B0 ${this.game.config.mines}`
+      ]);
+      this.resultStats.replaceChildren(
+        ...items.map(([label, value]) => {
+          const wrapper = document.createElement("div");
+          wrapper.className = "stat";
+          const dt = document.createElement("dt");
+          dt.textContent = label;
+          const dd = document.createElement("dd");
+          dd.textContent = value;
+          wrapper.append(dt, dd);
+          return wrapper;
+        })
+      );
+    }
+    recordHighScore(game) {
+      if (game.startedAt === null) return;
+      const score = {
+        wonAt: utcNowIso(),
+        elapsedMs: elapsedMs(game, monotonicNow()),
+        width: game.config.width,
+        height: game.config.height,
+        mines: game.config.mines,
+        startMode: game.config.startMode,
+        autoStartSettings: game.config.autoStart,
+        autoClicks: game.autoStart?.autoClicks.length ?? 0,
+        deducedHints: game.hints.deduced,
+        rescueHints: game.hints.rescue
+      };
+      this.highScores = rankHighScores([...this.highScores, score]);
+      if (this.highScoreStorageAvailable) {
+        this.highScoreStorageAvailable = saveHighScores(this.highScoreStorage, this.highScores);
+      }
+    }
+    showHighScores() {
+      this.renderHighScores();
+      if (!this.highScoreDialog.open) this.highScoreDialog.showModal();
+    }
+    renderHighScores() {
+      this.highScoreStorageStatus.textContent = this.highScoreStorageAvailable ? "\uBCF4\uB4DC \uD06C\uAE30\xB7\uC9C0\uB8B0 \uC218\xB7\uC2DC\uC791 \uBC29\uC2DD(K/A \uD3EC\uD568)\uBCC4 \uBE44\uAD50\uC785\uB2C8\uB2E4. \uCD94\uB860 \uD78C\uD2B8\uB294 \uAD6C\uC81C \uC5C6\uB294 \uC21C\uC704\uC5D0 \uD3EC\uD568\uD558\uACE0, \uAD6C\uC81C \uC0AC\uC6A9\uC740 \uB530\uB85C \uBD05\uB2C8\uB2E4." : "\uBE0C\uB77C\uC6B0\uC800 \uC800\uC7A5\uC18C\uB97C \uC0AC\uC6A9\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4. \uAE30\uB85D\uC740 \uC774 \uD398\uC774\uC9C0\uAC00 \uC5F4\uB824 \uC788\uB294 \uB3D9\uC548\uC5D0\uB9CC \uC720\uC9C0\uB429\uB2C8\uB2E4.";
+      const configurations = /* @__PURE__ */ new Map();
+      for (const score of this.highScores) {
+        configurations.set(highScoreConfigKey(score), {
+          width: score.width,
+          height: score.height,
+          mines: score.mines,
+          startMode: score.startMode,
+          ...score.autoStartSettings === void 0 ? {} : { autoStartSettings: score.autoStartSettings }
+        });
+      }
+      const currentConfig = {
+        width: this.game.config.width,
+        height: this.game.config.height,
+        mines: this.game.config.mines,
+        startMode: this.game.config.startMode,
+        autoStartSettings: this.game.config.autoStart
+      };
+      configurations.set(highScoreConfigKey(currentConfig), currentConfig);
+      const previousConfig = this.highScoreConfigSelect.value;
+      const options = [...configurations.entries()].sort((left, right) => {
+        const leftConfig = left[1];
+        const rightConfig = right[1];
+        return leftConfig.width - rightConfig.width || leftConfig.height - rightConfig.height || leftConfig.mines - rightConfig.mines || leftConfig.startMode.localeCompare(rightConfig.startMode) || (leftConfig.autoStartSettings?.targetSafeCount ?? 0) - (rightConfig.autoStartSettings?.targetSafeCount ?? 0) || (leftConfig.autoStartSettings?.clickLimit ?? 0) - (rightConfig.autoStartSettings?.clickLimit ?? 0);
+      });
+      this.highScoreConfigSelect.replaceChildren(
+        ...options.map(([key, config]) => {
+          const option = document.createElement("option");
+          option.value = key;
+          const mode = config.startMode === "auto" ? `\uC790\uB3D9 \uC2DC\uC791 K ${config.autoStartSettings?.targetSafeCount ?? "?"} / A ${config.autoStartSettings?.clickLimit ?? "?"}` : "\uD074\uB798\uC2DD";
+          option.textContent = `${config.width}\xD7${config.height} \xB7 \uC9C0\uB8B0 ${config.mines} \xB7 ${mode}`;
+          return option;
+        })
+      );
+      const currentKey = highScoreConfigKey(currentConfig);
+      const hasCurrentScores = this.highScores.some((score) => highScoreConfigKey(score) === currentKey);
+      const mostRecentScoreKey = this.highScores[0] === void 0 ? currentKey : highScoreConfigKey(this.highScores[0]);
+      this.highScoreConfigSelect.value = options.some(([key]) => key === previousConfig) ? previousConfig : hasCurrentScores ? currentKey : mostRecentScoreKey;
+      const selectedScores = this.highScores.filter(
+        (score) => highScoreConfigKey(score) === this.highScoreConfigSelect.value
+      );
+      this.renderHighScoreTrack(
+        this.noRescueHighScoreList,
+        selectedScores.filter((score) => score.rescueHints === 0).slice(0, 20),
+        "\uC774 \uC124\uC815\uC5D0\uC11C \uAD6C\uC81C \uD78C\uD2B8 \uC5C6\uC774 \uC774\uAE34 \uAE30\uB85D\uC774 \uC5C6\uC2B5\uB2C8\uB2E4."
+      );
+      this.renderHighScoreTrack(
+        this.rescueHighScoreList,
+        selectedScores.filter((score) => score.rescueHints > 0).slice(0, 20),
+        "\uC774 \uC124\uC815\uC5D0\uC11C \uAD6C\uC81C \uD78C\uD2B8\uB97C \uC0AC\uC6A9\uD574 \uC774\uAE34 \uAE30\uB85D\uC774 \uC5C6\uC2B5\uB2C8\uB2E4."
+      );
+    }
+    renderHighScoreTrack(list, scores, emptyMessage) {
+      if (scores.length === 0) {
+        const empty = document.createElement("li");
+        empty.textContent = emptyMessage;
+        list.replaceChildren(empty);
+        return;
+      }
+      list.replaceChildren(
+        ...scores.map((score, index) => {
+          const item = document.createElement("li");
+          const heading = document.createElement("strong");
+          heading.textContent = `${index + 1}. ${formatElapsed(score.elapsedMs)}`;
+          const details = document.createElement("span");
+          const mode = score.startMode === "auto" ? `\uC790\uB3D9 \uC2DC\uC791 K ${score.autoStartSettings?.targetSafeCount ?? "?"} / A ${score.autoStartSettings?.clickLimit ?? "?"}` : "\uD074\uB798\uC2DD";
+          details.textContent = `${score.width}\xD7${score.height} \xB7 \uC9C0\uB8B0 ${score.mines} \xB7 ${mode} \xB7 \uC790\uB3D9 \uD074\uB9AD ${score.autoClicks}\uD68C \xB7 \uD78C\uD2B8 \uCD94\uB860 ${score.deducedHints} / \uAD6C\uC81C ${score.rescueHints}`;
+          const date = document.createElement("time");
+          date.dateTime = score.wonAt;
+          date.textContent = new Date(score.wonAt).toLocaleString();
+          item.append(heading, details, date);
+          return item;
+        })
+      );
+    }
+    beginAutoStart() {
+      if (this.game.status.kind !== "preparingAutoStart") return;
+      const started = this.game;
+      const controller = new AbortController();
+      this.autoRequest = controller;
+      this.autoStartPending = true;
+      this.autoStartClicks = 0;
+      this.renderInfo();
+      void runAutoStart(started, {
+        solve: async (snapshot, identity) => {
+          const result = await this.solver.solve(
+            {
+              gameId: identity.gameId,
+              boardRevision: identity.revision,
+              requestId: this.nextRequestId("auto"),
+              input: solverInputFromSnapshot(snapshot)
+            },
+            controller.signal
+          );
+          if (result.kind === "ok") return result.result;
+          throw new Error(
+            result.kind === "error" ? result.message : "\uC790\uB3D9 \uC2DC\uC791 \uBD84\uC11D \uC694\uCCAD\uC774 \uCDE8\uC18C\uB418\uC5C8\uC2B5\uB2C8\uB2E4."
+          );
+        },
+        isCancelled: () => controller.signal.aborted || this.game.gameId !== started.gameId,
+        onProgress: (progress) => {
+          if (controller.signal.aborted || this.game.gameId !== started.gameId) return;
+          this.game = progress;
+          this.autoStartClicks += 1;
+          this.updateBoard();
+          this.renderInfo();
+        }
+      }).then((result) => {
+        if (this.autoRequest !== controller || controller.signal.aborted) return;
+        this.autoRequest = null;
+        this.autoStartPending = false;
+        if (this.game.gameId !== started.gameId) return;
+        if (result.report === null) {
+          this.setNotice(
+            result.error ?? "\uC790\uB3D9 \uC2DC\uC791\uC744 \uC2DC\uC791\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4. \uC0C8 \uAC8C\uC784\uC744 \uC2DC\uC791\uD574 \uC8FC\uC138\uC694.",
+            "error"
+          );
+          this.renderInfo();
+          return;
+        }
+        this.applyGame(result.game);
+        this.announceAutoStart(result.report, result.error);
+      }).catch((error) => {
+        if (this.autoRequest !== controller) return;
+        this.autoRequest = null;
+        this.autoStartPending = false;
+        if (controller.signal.aborted) return;
+        this.setNotice(
+          error instanceof Error ? error.message : "\uC790\uB3D9 \uC2DC\uC791 \uC911 \uC624\uB958\uAC00 \uBC1C\uC0DD\uD588\uC2B5\uB2C8\uB2E4.",
+          "error"
+        );
+        this.renderInfo();
+      });
+    }
+    announceAutoStart(report, error) {
+      const clicks = report.autoClicks.length;
+      const opened = report.openedByAuto;
+      switch (report.halt.kind) {
+        case "targetReached":
+          this.setNotice(
+            `\uC790\uB3D9 \uC2DC\uC791 \uC644\uB8CC: \uD655\uC815 \uC548\uC804 \uD6C4\uBCF4 ${report.halt.provenSafeCandidates}\uAC1C\uB97C \uD655\uC778\uD588\uC2B5\uB2C8\uB2E4. \uC790\uB3D9 \uD074\uB9AD ${clicks}\uD68C \xB7 \uC5F4\uB9B0 \uCE78 ${opened}. \uC774\uC81C \uC9C1\uC811 \uD50C\uB808\uC774\uD558\uC138\uC694.` + (report.halt.analysisComplete ? "" : " (\uD0D0\uC0C9 \uC77C\uBD80 \uC644\uB8CC)"),
+            "success"
+          );
+          return;
+        case "clickLimit":
+          this.setNotice(
+            `\uC790\uB3D9 \uD074\uB9AD \uC0C1\uD55C ${report.clickLimit}\uD68C\uC5D0 \uB3C4\uB2EC\uD588\uC2B5\uB2C8\uB2E4. \uD655\uC778\uB41C \uC548\uC804 \uD6C4\uBCF4 ${report.halt.provenSafeCandidates}\uAC1C. ` + (report.halt.analysisComplete ? "\uD0D0\uC0C9 \uC644\uACB0." : "\uD0D0\uC0C9 \uBBF8\uC644\uB8CC\uB85C \uBAA9\uD45C \uBBF8\uD655\uC778.") + ` \uC790\uB3D9 \uD074\uB9AD ${clicks}\uD68C \xB7 \uC5F4\uB9B0 \uCE78 ${opened}.`,
+            "warning"
+          );
+          return;
+        case "autoCleared":
+          this.setNotice(
+            `\uC790\uB3D9 \uC2DC\uC791\uC774 \uBAA8\uB4E0 \uC548\uC804 \uCE78\uC744 \uC5F4\uC5C8\uC2B5\uB2C8\uB2E4(\uC790\uB3D9 \uD074\uB9AD ${clicks}\uD68C). \uC2B9\uB9AC \uAE30\uB85D\uC740 \uB9CC\uB4E4\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.`,
+            "warning"
+          );
+          return;
+        case "analysisUnavailable":
+          this.setNotice(
+            `${error ?? "\uC790\uB3D9 \uC2DC\uC791 \uBD84\uC11D\uC744 \uC644\uB8CC\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4."} \uD55C \uCE78 \uC774\uC0C1 \uC5F4\uB838\uC73C\uBBC0\uB85C \uD604\uC7AC \uD310\uC744 \uC778\uACC4\uD569\uB2C8\uB2E4. \uC790\uB3D9 \uD074\uB9AD ${clicks}\uD68C \xB7 \uC5F4\uB9B0 \uCE78 ${opened}.`,
+            "warning"
+          );
+          return;
+      }
+    }
+    async handleHint() {
+      if (this.hintRequest !== null) return;
+      if (this.game.status.kind === "awaitingFirstReveal") {
+        this.setNotice("\uD074\uB798\uC2DD \uCCAB \uACF5\uAC1C \uC804\uC5D0\uB294 \uD78C\uD2B8\uB97C \uC0AC\uC6A9\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.", "warning");
+        return;
+      }
+      if (this.game.status.kind !== "playing") {
+        this.setNotice("\uC9C4\uD589 \uC911\uC778 \uD310\uC5D0\uC11C\uB9CC \uD78C\uD2B8\uB97C \uC0AC\uC6A9\uD560 \uC218 \uC788\uC2B5\uB2C8\uB2E4.", "warning");
+        return;
+      }
+      const started = this.game;
+      const snapshot = toPlayerSnapshot(started);
+      const eligible = eligibleCandidates(snapshot);
+      if (eligible.length === 0) {
+        this.showHintUnavailable("noEligibleTile");
+        return;
+      }
+      const controller = new AbortController();
+      const identity = this.nextRequestId("hint");
+      this.hintRequest = { id: identity, controller };
+      this.renderInfo();
+      let solve = null;
+      let failure = null;
+      try {
+        const result = await this.solver.solve(
+          {
+            gameId: started.gameId,
+            boardRevision: started.revision,
+            requestId: identity,
+            input: solverInputFromSnapshot(snapshot)
+          },
+          controller.signal
+        );
+        if (result.kind === "ok") {
+          solve = result.result;
+        } else if (result.kind === "error") {
+          failure = result.message;
+        }
+      } catch (error) {
+        failure = error instanceof Error ? error.message : "\uD78C\uD2B8 \uBD84\uC11D \uC911 \uC624\uB958\uAC00 \uBC1C\uC0DD\uD588\uC2B5\uB2C8\uB2E4.";
+      }
+      if (this.hintRequest?.id !== identity) return;
+      this.hintRequest = null;
+      if (this.game.gameId !== started.gameId || this.game.revision !== started.revision || this.game.status.kind !== "playing") {
+        this.renderInfo();
+        return;
+      }
+      if (solve === null) {
+        this.showHintUnavailable("analysisError", failure ?? void 0);
+        return;
+      }
+      const current = this.game;
+      const decision = decideHint({
+        eligible,
+        solve,
+        rngState: this.hintRngState,
+        isActuallySafe: (index) => {
+          const truth = current.truth;
+          return truth !== null && truth.mines[index] !== 1;
+        }
+      });
+      this.applyHintDecision(current, decision);
+    }
+    applyHintDecision(current, decision) {
+      if (decision.kind === "unavailable") {
+        this.showHintUnavailable(decision.reason);
+        return;
+      }
+      if (decision.kind === "inconsistent") {
+        this.setNotice(
+          "\uBD84\uC11D \uACB0\uACFC\uAC00 \uACF5\uAC1C \uC22B\uC790\uC640 \uC77C\uCE58\uD558\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4. \uBCF4\uB4DC\uB97C \uBCC0\uACBD\uD558\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4.",
+          "error"
+        );
+        this.renderInfo();
+        return;
+      }
+      const beforeOpened = countRevealed(current.revealed);
+      const next = applyHintReveal(
+        current,
+        this.coordFromIndex(decision.index),
+        monotonicNow(),
+        decision.kind
+      );
+      if (next === current) {
+        this.setNotice(
+          "\uD78C\uD2B8 \uACF5\uAC1C\uB97C \uCDE8\uC18C\uD588\uC2B5\uB2C8\uB2E4: \uB0B4\uBD80 \uC548\uC804\uC131 \uAC80\uC0AC\uC5D0 \uC2E4\uD328\uD588\uC2B5\uB2C8\uB2E4. \uBCF4\uB4DC\uB294 \uBCC0\uACBD\uB418\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4.",
+          "error"
+        );
+        this.renderInfo();
+        return;
+      }
+      this.hintRngState = decision.rngState;
+      this.hintedIndex = decision.index;
+      const row = Math.floor(decision.index / current.config.width) + 1;
+      const col = decision.index % current.config.width + 1;
+      const opened = countRevealed(next.revealed) - beforeOpened;
+      const cascade = opened > 1 ? `, \uC5F0\uC1C4 ${opened}\uCE78` : "";
+      this.applyGame(next);
+      const message = decision.kind === "deduced" ? `\uCD94\uB860 \uD78C\uD2B8: \uACF5\uAC1C \uC815\uBCF4\uB85C \uC548\uC804\uC744 \uC99D\uBA85\uD55C \uCE78\uC744 \uC5F4\uC5C8\uC2B5\uB2C8\uB2E4. (\uD589 ${row}, \uC5F4 ${col}${cascade})` : `\uAD6C\uC81C \uD78C\uD2B8: \uC774 \uC8FC\uBCC0\uC5D0\uC11C \uD655\uC815 \uC548\uC804 \uCE78\uC744 \uCC3E\uC744 \uC218 \uC5C6\uC5B4 \uC548\uC804 \uCE78\uC744 \uACF5\uAC1C\uD588\uC2B5\uB2C8\uB2E4. (\uD589 ${row}, \uC5F4 ${col}${cascade})`;
+      if (next.status.kind === "won") {
+        this.setNotice(`${message} \uBAA8\uB4E0 \uC548\uC804 \uCE78\uC744 \uC5F4\uC5C8\uC2B5\uB2C8\uB2E4. \uC2B9\uB9AC!`, "success");
+      } else {
+        this.setNotice(message, decision.kind === "deduced" ? "success" : "warning");
+      }
+    }
+    showHintUnavailable(reason, detail) {
+      const messages = {
+        noEligibleTile: "\uD78C\uD2B8 \uD6C4\uBCF4\uAC00 \uC5C6\uC2B5\uB2C8\uB2E4. \uC5F4\uB9B0 \uCE78\uC774\uB098 \uAE43\uBC1C\uC5D0 \uC778\uC811\uD55C \uB2EB\uD78C \uCE78\uC774 \uC788\uC5B4\uC57C \uD569\uB2C8\uB2E4.",
+        noSafeEligibleTile: "\uC9C0\uAE08\uC740 \uD78C\uD2B8\uB85C \uC5F4 \uC218 \uC788\uB294 \uCE78\uC744 \uCC3E\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4. \uBCF4\uB4DC\uB294 \uBCC0\uACBD\uB418\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4.",
+        incomplete: "\uD0D0\uC0C9 \uD55C\uB3C4\uC5D0 \uB3C4\uB2EC\uD574 \uC548\uC804\uC744 \uD655\uC815\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4. \uAD6C\uC81C \uD78C\uD2B8\uB294 \uC0AC\uC6A9\uD558\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4.",
+        analysisError: detail === void 0 ? "\uD78C\uD2B8 \uBD84\uC11D\uC744 \uC644\uB8CC\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4. \uBCF4\uB4DC\uB294 \uBCC0\uACBD\uB418\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4." : `\uD78C\uD2B8 \uBD84\uC11D\uC744 \uC644\uB8CC\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4: ${detail} \uBCF4\uB4DC\uB294 \uBCC0\uACBD\uB418\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4.`
+      };
+      this.setNotice(messages[reason], reason === "incomplete" || reason === "analysisError" ? "warning" : "neutral");
+      this.renderInfo();
+    }
+    nextRequestId(kind) {
+      this.requestSequence += 1;
+      return `${kind}-${this.game.gameId}-${String(this.requestSequence)}`;
+    }
+    cancelHintRequest() {
+      if (this.hintRequest === null) return;
+      this.hintRequest.controller.abort();
+      this.hintRequest = null;
+    }
+    cancelAutoStart() {
+      if (this.autoRequest !== null) {
+        this.autoRequest.abort();
+        this.autoRequest = null;
+      }
+      this.autoStartPending = false;
+    }
+    coordFromIndex(index) {
+      const width = this.game.config.width;
+      return { row: Math.floor(index / width), col: index % width };
+    }
+    cellIndexFromEvent(event) {
+      const target = event.target;
+      if (!(target instanceof Element)) return null;
+      const button = target.closest("button.cell");
+      if (button === null || !this.board.contains(button)) return null;
+      const index = Number(button.dataset.index);
+      if (!Number.isInteger(index) || index < 0 || index >= this.cellButtons.length) {
+        return null;
+      }
+      return index;
+    }
+    syncTimer() {
+      if (this.game.startedAt !== null && !isFinished(this.game) && this.timer === null) {
+        this.timer = window.setInterval(() => {
+          this.renderInfo();
+        }, 100);
+      } else if ((this.game.startedAt === null || isFinished(this.game)) && this.timer !== null) {
+        this.stopTimer();
+      }
+    }
+    stopTimer() {
+      if (this.timer === null) return;
+      window.clearInterval(this.timer);
+      this.timer = null;
+    }
+    bindLifecycle() {
+      window.addEventListener("beforeunload", () => {
+        this.stopTimer();
+        this.boardResizeObserver.disconnect();
+        this.cancelAutoStart();
+        this.cancelHintRequest();
+        this.solver.dispose();
+      });
+    }
+  };
+  var LAYOUT = `
+  <div class="app-shell">
+    <header class="hero">
+      <div>
+        <h1>\uC9C0\uB8B0\uCC3E\uAE30</h1>
+        <p>\uC624\uD504\uB77C\uC778 \uB2E8\uC77C \uD30C\uC77C \uC9C0\uB8B0\uCC3E\uAE30. \uC790\uB3D9 \uC2DC\uC791\uACFC \uC815\uD655 CSP \uD78C\uD2B8\uB97C \uC0AC\uC6A9\uD560 \uC218 \uC788\uC2B5\uB2C8\uB2E4.</p>
+      </div>
+    </header>
+    <div class="layout">
+      <section class="panel board-panel" aria-label="\uAC8C\uC784">
+        <div class="toolbar">
+          <button type="button" class="button primary" id="new-game">\uC0C8 \uAC8C\uC784</button>
+          <button type="button" class="button" id="hint-button" disabled>\uD78C\uD2B8</button>
+          <button type="button" class="button" id="flag-button" aria-pressed="false">\uAE43\uBC1C \uBAA8\uB4DC: \uB054</button>
+          <button type="button" class="button" id="high-scores-button">\uCD5C\uACE0 \uAE30\uB85D</button>
+          <span class="hint-text" id="game-meta"></span>
+        </div>
+        <div class="metric-strip">
+          <div class="metric"><span class="label">\uC2DC\uAC04</span><span class="value" id="timer-value">00:00.0</span></div>
+          <div class="metric"><span class="label">\uB0A8\uC740 \uC9C0\uB8B0(\uCD94\uC815)</span><span class="value" id="remaining-value">0</span></div>
+          <div class="metric"><span class="label">\uC0C1\uD0DC</span><span class="value" id="status-value">\uB300\uAE30</span></div>
+        </div>
+        <p class="status-text" id="status-line" role="status" aria-live="polite"></p>
+        <p class="auto-report" id="auto-start-report" role="status" aria-live="polite" hidden></p>
+        <div class="board-scroll" id="board-scroll">
+          <div class="board" id="board" role="grid" aria-label="\uC9C0\uB8B0\uCC3E\uAE30 \uBCF4\uB4DC"></div>
+        </div>
+        <p class="legend">\uC88C\uD074\uB9AD: \uC5F4\uAE30/\uCF54\uB4DC \xB7 \uC6B0\uD074\uB9AD \uB610\uB294 F: \uAE43\uBC1C \xB7 \uBC29\uD5A5\uD0A4: \uC774\uB3D9 \xB7 Enter/Space: \uC5F4\uAE30/\uCF54\uB4DC</p>
+        <div class="result" id="result" hidden aria-live="polite">
+          <h2 id="result-title"></h2>
+          <dl class="result-grid" id="result-stats"></dl>
+          <div class="toolbar">
+            <button type="button" class="button primary" id="new-game-result">\uC0C8 \uAC8C\uC784</button>
+            <button type="button" class="button" id="high-scores-result">\uCD5C\uACE0 \uAE30\uB85D \uBCF4\uAE30</button>
+          </div>
+        </div>
+      </section>
+      <aside class="side">
+        <section class="panel section" aria-label="\uC0C8 \uD310 \uC124\uC815">
+          <h2>\uC0C8 \uD310 \uC124\uC815</h2>
+          <div class="field">
+            <label for="difficulty">\uB09C\uC774\uB3C4</label>
+            <select id="difficulty">
+              <option value="beginner">\uCD08\uAE09 \xB7 9\xD79 / 10</option>
+              <option value="intermediate">\uC911\uAE09 \xB7 16\xD716 / 40</option>
+              <option value="expert" selected>\uACE0\uAE09 \xB7 30\xD716 / 99</option>
+              <option value="custom">\uC0AC\uC6A9\uC790 \uC815\uC758</option>
+            </select>
+          </div>
+          <div id="custom-fields" class="custom-fields" hidden>
+            <div class="inline-fields">
+              <div class="field"><label for="custom-width">\uAC00\uB85C (2\u201340)</label><input id="custom-width" type="number" min="2" max="40" step="1" value="30" /></div>
+              <div class="field"><label for="custom-height">\uC138\uB85C (2\u201340)</label><input id="custom-height" type="number" min="2" max="40" step="1" value="16" /></div>
+            </div>
+            <div class="field"><label for="custom-mines">\uC9C0\uB8B0 \uC218</label><input id="custom-mines" type="number" min="1" step="1" value="99" /></div>
+          </div>
+          <div class="field checkbox-field">
+            <label><input id="auto-start-enabled" type="checkbox" checked /> \uC790\uB3D9 \uC2DC\uC791 \uC0AC\uC6A9</label>
+          </div>
+          <div class="inline-fields">
+            <div class="field"><label for="target-safe-count">\uBAA9\uD45C \uC548\uC804 K</label><input id="target-safe-count" type="number" min="1" max="20" step="1" value="10" /></div>
+            <div class="field"><label for="click-limit">\uC790\uB3D9 \uD074\uB9AD \uC0C1\uD55C A</label><input id="click-limit" type="number" min="1" max="20" step="1" value="20" /></div>
+          </div>
+          <p class="hint-text">\uC124\uC815 \uBCC0\uACBD\uC740 \uB2E4\uC74C \uD310\uBD80\uD130 \uC801\uC6A9\uB429\uB2C8\uB2E4. \uC0AC\uC6A9\uC790 \uC815\uC758\uB294 \uCD5C\uB300 1,200\uCE78\uC785\uB2C8\uB2E4. \uC790\uB3D9 \uC2DC\uC791\uC740 \uCD94\uCE21 \uC5C6\uB294 \uD310\uC744 \uBCF4\uC7A5\uD558\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.</p>
+        </section>
+        <section class="panel section" aria-label="\uD78C\uD2B8\uC640 \uC870\uC791">
+          <h2>\uD78C\uD2B8\uC640 \uC870\uC791</h2>
+          <p class="hint-text">\uD78C\uD2B8\uB294 \uC5F4\uB9B0 \uCE78\uC774\uB098 \uAE43\uBC1C\uC5D0 \uC778\uC811\uD55C \uB2EB\uD78C \uCE78 \uC911 \uACF5\uAC1C \uC22B\uC790\uB85C \uC548\uC804\uC774 \uC99D\uBA85\uB41C \uCE78\uC744 \uBA3C\uC800 \uC5FD\uB2C8\uB2E4. \uD655\uC815\uD560 \uC218 \uC5C6\uC744 \uB54C\uB9CC \uC644\uC804\uD55C \uBD84\uC11D \uB4A4 \uC2E4\uC81C \uC548\uC804 \uCE78\uC744 \uAD6C\uC81C\uB85C \uC5FD\uB2C8\uB2E4.</p>
+          <p class="hint-text">\uC6B0\uD074\uB9AD\uC73C\uB85C \uAE43\uBC1C\uC744 \uAF42\uACE0, \uC5F4\uB9B0 \uC22B\uC790\uB97C \uB2E4\uC2DC \uB204\uB974\uBA74 \uC8FC\uBCC0\uC744 \uD55C \uBC88\uC5D0 \uC5FD\uB2C8\uB2E4(\uCF54\uB4DC). \uC798\uBABB \uAF42\uC740 \uAE43\uBC1C\uB85C \uCF54\uB4DC\uB97C \uC4F0\uBA74 \uD328\uBC30\uD569\uB2C8\uB2E4.</p>
+          <p class="hint-text">\uD130\uCE58 \uAE30\uAE30\uC5D0\uC11C\uB294 \u2018\uAE43\uBC1C \uBAA8\uB4DC\u2019\uB97C \uCF1C\uACE0 \uCE78\uC744 \uB20C\uB7EC \uAE43\uBC1C\uC744 \uD1A0\uAE00\uD569\uB2C8\uB2E4.</p>
+        </section>
+      </aside>
+    </div>
+    <dialog class="high-score-dialog" id="high-scores-dialog" aria-labelledby="high-scores-title">
+      <div class="high-score-content">
+        <div class="dialog-heading">
+          <h2 id="high-scores-title">\uCD5C\uACE0 \uAE30\uB85D</h2>
+          <button type="button" class="button" id="high-scores-close">\uB2EB\uAE30</button>
+        </div>
+        <p class="hint-text" id="high-score-storage-status"></p>
+        <div class="field high-score-filter">
+          <label for="high-score-config">\uBE44\uAD50\uD560 \uBCF4\uB4DC \uC124\uC815</label>
+          <select id="high-score-config"></select>
+        </div>
+        <div class="high-score-tracks">
+          <section class="high-score-track" aria-labelledby="no-rescue-high-scores-title">
+            <h3 id="no-rescue-high-scores-title">\uAD6C\uC81C \uD78C\uD2B8 \uC5C6\uC774 (\uCD94\uB860 \uD78C\uD2B8 \uD5C8\uC6A9)</h3>
+            <ol class="high-score-list" id="no-rescue-high-score-list"></ol>
+          </section>
+          <section class="high-score-track" aria-labelledby="rescue-high-scores-title">
+            <h3 id="rescue-high-scores-title">\uAD6C\uC81C \uD78C\uD2B8 \uC0AC\uC6A9</h3>
+            <ol class="high-score-list" id="rescue-high-score-list"></ol>
+          </section>
+        </div>
+      </div>
+    </dialog>
+  </div>
+`;
+  function getLocalStorage() {
+    try {
+      return window.localStorage;
+    } catch {
+      return null;
+    }
+  }
+  function mustQuery(root2, selector) {
+    const element = root2.querySelector(selector);
+    if (element === null) throw new Error(`missing UI element: ${selector}`);
+    return element;
+  }
+  function readInteger(root2, selector) {
+    const input = mustQuery(root2, selector);
+    return Number(input.value);
+  }
+  function formatElapsed(ms) {
+    const totalSeconds = Math.max(0, ms) / 1e3;
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = totalSeconds - minutes * 60;
+    return `${String(minutes).padStart(2, "0")}:${seconds.toFixed(1).padStart(4, "0")}`;
+  }
+  function describeStartReport(report) {
+    const clicks = `\uC790\uB3D9 \uD074\uB9AD ${report.autoClicks.length}\uD68C \xB7 \uC5F4\uB9B0 \uCE78 ${report.openedByAuto}`;
+    switch (report.halt.kind) {
+      case "targetReached":
+        return `\uC790\uB3D9 \uC2DC\uC791: \uBAA9\uD45C \uB3C4\uB2EC \xB7 \uD655\uC815 \uC548\uC804 \uD6C4\uBCF4 ${report.halt.provenSafeCandidates}\uAC1C \xB7 ${clicks}${report.halt.analysisComplete ? "" : " \xB7 \uD0D0\uC0C9 \uC77C\uBD80 \uC644\uB8CC"}`;
+      case "clickLimit":
+        return `\uC790\uB3D9 \uC2DC\uC791: \uD074\uB9AD \uC0C1\uD55C \xB7 \uD655\uC815 \uC548\uC804 \uD6C4\uBCF4 ${report.halt.provenSafeCandidates}\uAC1C \xB7 ${clicks}${report.halt.analysisComplete ? "" : " \xB7 \uD0D0\uC0C9 \uBBF8\uC644\uB8CC(\uBAA9\uD45C \uBBF8\uD655\uC778)"}`;
+      case "autoCleared":
+        return `\uC790\uB3D9 \uC2DC\uC791: \uBAA8\uB4E0 \uC548\uC804 \uCE78 \uC790\uB3D9 \uACF5\uAC1C \xB7 ${clicks} \xB7 \uAE30\uB85D \uC5C6\uC74C`;
+      case "analysisUnavailable":
+        return `\uC790\uB3D9 \uC2DC\uC791: \uBD84\uC11D \uBD88\uAC00 \xB7 ${clicks}`;
+    }
+  }
+  function statusLabel(game) {
+    switch (game.status.kind) {
+      case "awaitingFirstReveal":
+        return "\uCCAB \uACF5\uAC1C \uB300\uAE30";
+      case "preparingAutoStart":
+        return "\uC790\uB3D9 \uC2DC\uC791 \uC900\uBE44";
+      case "playing":
+        return "\uC9C4\uD589 \uC911";
+      case "won":
+        return "\uC2B9\uB9AC";
+      case "lost":
+        return "\uD328\uBC30";
+      case "autoCleared":
+        return "\uC790\uB3D9 \uC644\uC8FC";
+    }
+  }
+  function guidanceFor(game) {
+    switch (game.status.kind) {
+      case "awaitingFirstReveal":
+        return "\uD074\uB798\uC2DD \uBAA8\uB4DC\uC785\uB2C8\uB2E4. \uC544\uBB34 \uB2EB\uD78C \uCE78\uC774\uB098 \uC5F4\uBA74 \uADF8 \uCE78\uC774 \uC548\uC804\uD55C \uBCF4\uB4DC\uAC00 \uC0DD\uC131\uB429\uB2C8\uB2E4.";
+      case "preparingAutoStart":
+        return "\uACE0\uC815\uB41C \uBCF4\uB4DC\uC5D0\uC11C \uC790\uB3D9 \uACF5\uAC1C\uB97C \uC900\uBE44\uD558\uACE0 \uC788\uC2B5\uB2C8\uB2E4.";
+      case "playing":
+        return "\uC9C4\uD589 \uC911\uC785\uB2C8\uB2E4. \uC5F4\uB9B0 \uC22B\uC790\uC640 \uB0A8\uC740 \uC9C0\uB8B0 \uCD94\uC815\uCE58\uB97C \uCC38\uACE0\uD558\uC138\uC694.";
+      case "won":
+        return "\uC2B9\uB9AC\uD588\uC2B5\uB2C8\uB2E4. \uC0C8 \uAC8C\uC784\uC744 \uC2DC\uC791\uD558\uAC70\uB098 \uAE30\uB85D\uC744 \uD655\uC778\uD558\uC138\uC694.";
+      case "lost":
+        return "\uC9C0\uB8B0\uB97C \uC5F4\uC5C8\uC2B5\uB2C8\uB2E4. \uC0C8 \uAC8C\uC784\uC744 \uC2DC\uC791\uD558\uC138\uC694.";
+      case "autoCleared":
+        return "\uC790\uB3D9 \uC2DC\uC791\uC774 \uBAA8\uB4E0 \uC548\uC804 \uCE78\uC744 \uC5F4\uC5C8\uC2B5\uB2C8\uB2E4. \uC0C8 \uAC8C\uC784\uC744 \uC2DC\uC791\uD558\uAC70\uB098 \uC790\uB3D9 \uC2DC\uC791\uC744 \uB044\uC138\uC694.";
+    }
+  }
+  function mountMinesweeper(root2) {
+    return new MinesweeperApp(root2);
+  }
+  var root = document.getElementById("app");
+  if (root !== null) {
+    mountMinesweeper(root);
+  }
+})();
+</script>
+  </body>
+</html>

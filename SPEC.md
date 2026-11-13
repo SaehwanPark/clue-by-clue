@@ -3,6 +3,13 @@
 Version 1.0. This file records the canonical product contract. The implementation detail and
 acceptance matrix live in `docs/minesweeper-implementation-spec.md`.
 
+## Release and versioning
+
+The initial release is `v0.1.0`. Small fixes increment the patch by `0.0.1` (for example,
+`v0.1.1`); substantial changes to the game experience increment the minor by `0.1.0` (for example,
+`v0.2.0`); a major release or compatibility change uses `1.0.0`. Keep the package version,
+changelog, Git tag, and GitHub release aligned.
+
 ## Outcome
 
 Ship `dist/minesweeper.html`: a single offline HTML file containing the app, styles, and the
@@ -18,11 +25,18 @@ or network access.
 - One hint control with two outcomes: `deduced` (from public information) and `rescue`
   (uniformly chosen from true safe eligible tiles only after a complete solve finds no proof).
 - Post-game baseline analysis of logical rounds and per-safe-cell diagnostics.
-- A local high-score list for human victories with a started timer, ordered by elapsed time and
-  saved in `localStorage` when available; board settings and assistance are shown with each score.
+- Local high-score tracks for timed human victories, grouped by board dimensions, mine count, and
+  start mode (including auto-start K/A), with rescue-assisted wins ranked separately; saved in
+  `localStorage` when available.
 - Victory records in memory and `localStorage`, JSON export/import with atomic validation, and
   replay from the same seed/start descriptor.
 - Full keyboard, right-click flag, and touch flag-mode interaction.
+
+## Issue #6 decisions in v0.1.0
+
+- High-score views filter by exact board dimensions, mine count, and start mode; auto-start tracks also distinguish K/A settings. Wins using rescue hints have a separate ranking from wins without rescue; elapsed-time comparisons do not claim that different board settings are normalized.
+- Automatic start is not a no-guess guarantee. A no-guess generator remains deferred until generation cost and bounded stop behavior are measured.
+- `npm run benchmark:solver` measures exact-solver completion and eligible partial proofs on fixed-seed expert and 1,200-cell board snapshots. Results and sampling limits are recorded in `docs/VERIFICATION.md`; no solver budget change was warranted by this sample.
 
 ## Non-goals
 
