@@ -583,6 +583,9 @@ export class MinesweeperApp {
         `${this.game.inputs.total} (유효 ${this.game.inputs.valid} / 낭비 ${this.game.inputs.wasted})`,
       ]);
       items.push(["힌트", `추론 ${this.game.hints.deduced} / 구제 ${this.game.hints.rescue}`]);
+      if (this.game.status.kind === "won" && this.game.startedAt === null) {
+        items.push(["기록", "첫 사람 보드 입력 없이 끝난 판은 저장하지 않음"]);
+      }
     }
     items.push([
       "보드",
@@ -603,6 +606,7 @@ export class MinesweeperApp {
   }
 
   private recordHighScore(game: Game): void {
+    if (game.startedAt === null) return;
     const score: HighScore = {
       wonAt: utcNowIso(),
       elapsedMs: elapsedMs(game, monotonicNow()),

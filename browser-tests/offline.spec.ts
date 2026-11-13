@@ -97,3 +97,33 @@ test("shows local high scores after a human victory", async ({ page }) => {
     await expect(page.locator("#high-score-list li").first()).toContainText("2×2 · 지뢰 3 · 클래식");
   }
 });
+
+test("does not record a hint-only victory without a timed player move", async ({ page }) => {
+  await page.goto(pathToFileURL(resolve("dist/minesweeper.html")).href);
+  await expect(page.locator("#auto-start-report")).toContainText("자동 시작:", { timeout: 30_000 });
+
+  await page.locator("#difficulty").selectOption("custom");
+  await page.locator("#custom-width").fill("2");
+  await page.locator("#custom-height").fill("2");
+  await page.locator("#custom-mines").fill("1");
+  await page.locator("#target-safe-count").fill("20");
+  await page.locator("#click-limit").fill("1");
+  await page.locator("#new-game").click();
+  await expect(page.locator("#auto-start-report")).toContainText("자동 시작:", { timeout: 30_000 });
+
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    await page.locator("#hint-button").click();
+    await expect.poll(async () => {
+      const title = await page.locator("#result-title").textContent();
+      const button = page.locator("#hint-button");
+      return title === "승리" || (await button.isEnabled() && (await button.textContent()) === "힌트");
+    }).toBe(true);
+    if ((await page.locator("#result-title").textContent()) === "승리") break;
+  }
+  await expect(page.locator("#result-title")).toHaveText("승리");
+  await expect(page.locator("#timer-value")).toHaveText("00:00.0");
+  await expect(page.locator("#result-stats")).toContainText("첫 사람 보드 입력 없이 끝난 판은 저장하지 않음");
+
+  await page.locator("#high-scores-button").click();
+  await expect(page.locator("#high-score-list li")).toContainText("아직 저장된 승리 기록이 없습니다.");
+});

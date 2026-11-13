@@ -4,14 +4,15 @@
 
 - `npm run typecheck` — pass.
 - `npm test` — pass (10 files, 92 tests).
-- `npm run build` — pass; generated `dist/minesweeper.html` (123,879 bytes).
-- `npm run test:browser` — pass (2 Playwright smoke tests) against the generated artifact opened
+- `npm run build` — pass; generated `dist/minesweeper.html` (124,177 bytes).
+- `npm run test:browser` — pass (3 Playwright smoke tests) against the generated artifact opened
   directly from `file://` when using the available Chromium binary override below.
 
 The browser smoke tests check automatic-start handoff, first-human-input timer behavior and
 requested defaults, responsive expert-board fit at a narrow viewport, inlined Worker-backed hints,
 cancellation of a pending hint when board input changes the revision, hidden mine-truth isolation,
-a local score after a human victory, no external requests, and no page or console errors.
+a local score after a timed human victory, exclusion of a hint-only untimed victory, no external
+requests, and no page or console errors.
 
 ## Browser environment
 

@@ -8,7 +8,8 @@ semantic versioning for rules, metrics, generator, and solver contracts.
 ### Added
 
 - Initial repository guidance, canonical documents, and delivery workflow.
-- Timer starts on the first human board input, not during automatic start or a pre-move hint.
+- Timer starts on the first human board input, not during automatic start or a pre-move hint; wins
+  without a timed human move are not ranked as zero-second scores.
 - Default settings now select expert difficulty with safe-target K 10 and auto-click limit A 20.
 - Responsive board-cell scaling to reduce horizontal scrolling, plus a device-local top-20
   victory list with board and assistance details and a memory-only fallback when storage is blocked.

@@ -18,8 +18,8 @@ or network access.
 - One hint control with two outcomes: `deduced` (from public information) and `rescue`
   (uniformly chosen from true safe eligible tiles only after a complete solve finds no proof).
 - Post-game baseline analysis of logical rounds and per-safe-cell diagnostics.
-- A local high-score list for human victories, ordered by elapsed time and saved in `localStorage`
-  when available; board settings and assistance are shown with each score.
+- A local high-score list for human victories with a started timer, ordered by elapsed time and
+  saved in `localStorage` when available; board settings and assistance are shown with each score.
 - Victory records in memory and `localStorage`, JSON export/import with atomic validation, and
   replay from the same seed/start descriptor.
 - Full keyboard, right-click flag, and touch flag-mode interaction.
