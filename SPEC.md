@@ -3,6 +3,13 @@
 Version 1.0. This file records the canonical product contract. The implementation detail and
 acceptance matrix live in `docs/minesweeper-implementation-spec.md`.
 
+## Release and versioning
+
+The current target release is `v0.1.0`. Use `0.0.1` increments for small fixes, `0.1.0`
+increments for substantial changes to the game experience, and `1.0.0` for the first major
+release or a later major change. Keep the package version, changelog, Git tag, and GitHub release
+aligned.
+
 ## Outcome
 
 Ship `dist/minesweeper.html`: a single offline HTML file containing the app, styles, and the
@@ -23,6 +30,14 @@ or network access.
 - Victory records in memory and `localStorage`, JSON export/import with atomic validation, and
   replay from the same seed/start descriptor.
 - Full keyboard, right-click flag, and touch flag-mode interaction.
+
+## Active target — GitHub issue #6 feedback
+
+- Keep rescue-assisted victories out of the same comparison track as victories without rescue.
+- Compare elapsed times only within identical board dimensions, mine count, and start mode; do not introduce 3BV/s as a substitute in this release.
+- Measure exact-solver completion and work-budget use on reproducible expert and 1,200-cell board snapshots. Tune the solver only if those measurements show a concrete user-facing problem.
+- Keep automatic start explicitly distinct from a no-guess guarantee; defer no-guess generation until its search cost and generation contract can be bounded.
+- Verify score migration/validation, app tests, offline artifact, and browser behavior before release.
 
 ## Non-goals
 
