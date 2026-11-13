@@ -12,3 +12,7 @@ semantic versioning for rules, metrics, generator, and solver contracts.
   counters, and a keyboard/touch-capable playable board.
 - Contract tests for RNG goldens, board generation, expansion, chord loss priority, and public
   projections.
+- Exact CSP solver with normalized constraint extraction, fixed-point propagation, connected
+  components, DFS pruning, prefix/suffix global mine-count joining, and explicit budgets.
+- Independent small-board brute-force oracle, spec 4.3 cross-component regression, and partial
+  result soundness tests.
