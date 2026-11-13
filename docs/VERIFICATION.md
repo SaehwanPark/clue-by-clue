@@ -1,12 +1,12 @@
 # Verification
 
-## Target 3 checks
+## Checks
 
 - `npm run typecheck` — pass.
 - `npm test` — pass (9 files, 87 tests).
 - `npm run build` — pass; generated `dist/minesweeper.html` (114,273 bytes).
 - `npm run test:browser` — pass (1 Playwright smoke test) against the generated artifact opened
-  directly from `file://`.
+  directly from `file://` when using the available Chromium binary override below.
 
 The browser smoke test checks automatic-start handoff, an inlined Worker-backed hint, cancellation
 of a pending hint when board input changes the revision, hidden mine-truth isolation, no external
