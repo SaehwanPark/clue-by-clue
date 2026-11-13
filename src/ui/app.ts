@@ -352,6 +352,7 @@ export class MinesweeperApp {
   private commitBoardInput(before: Game, next: Game, wasteMessage: string): void {
     const changed =
       next.revision !== before.revision || next.status.kind !== before.status.kind;
+    const cancelledHint = changed && this.hintRequest !== null;
     if (changed) {
       this.cancelHintRequest();
       this.hintedIndex = null;
@@ -359,6 +360,8 @@ export class MinesweeperApp {
     this.applyGame(next);
     if (!changed) {
       this.setNotice(wasteMessage, "warning");
+    } else if (cancelledHint && this.game.status.kind === "playing") {
+      this.setNotice("보드 입력으로 진행 중인 힌트 요청을 취소했습니다.", "neutral");
     }
   }
 
