@@ -102,17 +102,19 @@ test("shows local high scores after a human victory", async ({ page }) => {
 
   await page.locator("#high-scores-button").click();
   await expect(page.locator("#high-scores-dialog")).toBeVisible();
-  await expect(page.locator("#high-score-list li")).toHaveCount(1);
-  await expect(page.locator("#high-score-list li").first()).toContainText("2×2 · 지뢰 3 · 클래식");
-  await expect(page.locator("#high-score-list li").first()).toContainText("힌트 추론 0 / 구제 0");
+  await expect(page.locator("#no-rescue-high-score-list li")).toHaveCount(1);
+  await expect(page.locator("#no-rescue-high-score-list li").first()).toContainText("2×2 · 지뢰 3 · 클래식");
+  await expect(page.locator("#no-rescue-high-score-list li").first()).toContainText("힌트 추론 0 / 구제 0");
+  await expect(page.locator("#rescue-high-score-list li").first()).toContainText("구제 힌트를 사용해 이긴 기록이 없습니다.");
+  await expect(page.locator("#high-score-config option")).toContainText("2×2 · 지뢰 3 · 클래식");
 
   const storageStatus = await page.locator("#high-score-storage-status").textContent();
-  if (storageStatus?.startsWith("가장 빠른")) {
+  if (storageStatus?.startsWith("보드 크기")) {
     await page.reload();
     await expect(page.locator("#auto-start-report")).toContainText("자동 시작:", { timeout: 30_000 });
     await page.locator("#high-scores-button").click();
-    await expect(page.locator("#high-score-list li")).toHaveCount(1);
-    await expect(page.locator("#high-score-list li").first()).toContainText("2×2 · 지뢰 3 · 클래식");
+    await expect(page.locator("#no-rescue-high-score-list li")).toHaveCount(1);
+    await expect(page.locator("#no-rescue-high-score-list li").first()).toContainText("2×2 · 지뢰 3 · 클래식");
   }
 });
 
@@ -143,5 +145,6 @@ test("does not record a hint-only victory without a timed player move", async ({
   await expect(page.locator("#result-stats")).toContainText("첫 사람 보드 입력 없이 끝난 판은 저장하지 않음");
 
   await page.locator("#high-scores-button").click();
-  await expect(page.locator("#high-score-list li")).toContainText("아직 저장된 승리 기록이 없습니다.");
+  await expect(page.locator("#no-rescue-high-score-list li")).toContainText("이 설정에서 구제 힌트 없이 이긴 기록이 없습니다.");
+  await expect(page.locator("#rescue-high-score-list li")).toContainText("이 설정에서 구제 힌트를 사용해 이긴 기록이 없습니다.");
 });

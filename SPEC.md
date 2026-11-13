@@ -5,10 +5,10 @@ acceptance matrix live in `docs/minesweeper-implementation-spec.md`.
 
 ## Release and versioning
 
-The current target release is `v0.1.0`. Use `0.0.1` increments for small fixes, `0.1.0`
-increments for substantial changes to the game experience, and `1.0.0` for the first major
-release or a later major change. Keep the package version, changelog, Git tag, and GitHub release
-aligned.
+The current target release is `v0.1.0`. Small fixes increment the patch by `0.0.1` (for example,
+`v0.1.1`); substantial changes to the game experience increment the minor by `0.1.0` (for example,
+`v0.2.0`); a major release or compatibility change uses `1.0.0`. Keep the package version,
+changelog, Git tag, and GitHub release aligned.
 
 ## Outcome
 
@@ -25,19 +25,18 @@ or network access.
 - One hint control with two outcomes: `deduced` (from public information) and `rescue`
   (uniformly chosen from true safe eligible tiles only after a complete solve finds no proof).
 - Post-game baseline analysis of logical rounds and per-safe-cell diagnostics.
-- A local high-score list for human victories with a started timer, ordered by elapsed time and
-  saved in `localStorage` when available; board settings and assistance are shown with each score.
+- Local high-score tracks for timed human victories, grouped by board dimensions, mine count, and
+  start mode (including auto-start K/A), with rescue-assisted wins ranked separately; saved in
+  `localStorage` when available.
 - Victory records in memory and `localStorage`, JSON export/import with atomic validation, and
   replay from the same seed/start descriptor.
 - Full keyboard, right-click flag, and touch flag-mode interaction.
 
-## Active target — GitHub issue #6 feedback
+## Issue #6 decisions in v0.1.0
 
-- Keep rescue-assisted victories out of the same comparison track as victories without rescue.
-- Compare elapsed times only within identical board dimensions, mine count, and start mode; do not introduce 3BV/s as a substitute in this release.
-- Measure exact-solver completion and work-budget use on reproducible expert and 1,200-cell board snapshots. Tune the solver only if those measurements show a concrete user-facing problem.
-- Keep automatic start explicitly distinct from a no-guess guarantee; defer no-guess generation until its search cost and generation contract can be bounded.
-- Verify score migration/validation, app tests, offline artifact, and browser behavior before release.
+- High-score views filter by exact board dimensions, mine count, and start mode; auto-start tracks also distinguish K/A settings. Wins using rescue hints have a separate ranking from wins without rescue; elapsed-time comparisons do not claim that different board settings are normalized.
+- Automatic start is not a no-guess guarantee. A no-guess generator remains deferred until generation cost and bounded stop behavior are measured.
+- `npm run benchmark:solver` measures exact-solver completion and eligible partial proofs on fixed-seed expert and 1,200-cell board snapshots. Results and sampling limits are recorded in `docs/VERIFICATION.md`; no solver budget change was warranted by this sample.
 
 ## Non-goals
 

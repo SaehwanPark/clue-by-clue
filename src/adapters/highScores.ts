@@ -1,5 +1,32 @@
 export const HIGH_SCORE_STORAGE_KEY = "shp-minesweeper.high-scores.v1";
 export const HIGH_SCORE_LIMIT = 50;
+export const HIGH_SCORE_STORAGE_LIMIT = 500;
+
+export interface AutoStartScoreSettings {
+  readonly targetSafeCount: number;
+  readonly clickLimit: number;
+}
+
+export interface HighScoreBoardConfig {
+  readonly width: number;
+  readonly height: number;
+  readonly mines: number;
+  readonly startMode: "auto" | "classic";
+  readonly autoStartSettings?: AutoStartScoreSettings | null;
+}
+
+export function highScoreConfigKey(config: HighScoreBoardConfig): string {
+  const autoStartSettings = config.startMode === "auto"
+    ? config.autoStartSettings ?? "unknown"
+    : null;
+  return JSON.stringify([
+    config.width,
+    config.height,
+    config.mines,
+    config.startMode,
+    autoStartSettings,
+  ]);
+}
 
 export interface HighScore {
   readonly wonAt: string;
@@ -8,6 +35,8 @@ export interface HighScore {
   readonly height: number;
   readonly mines: number;
   readonly startMode: "auto" | "classic";
+  /** Missing on scores saved before auto-start settings were recorded. */
+  readonly autoStartSettings?: AutoStartScoreSettings | null;
   readonly autoClicks: number;
   readonly deducedHints: number;
   readonly rescueHints: number;
@@ -54,9 +83,40 @@ export function saveHighScores(storage: HighScoreStorage | null, scores: readonl
 }
 
 export function rankHighScores(scores: readonly HighScore[]): HighScore[] {
-  return [...scores]
-    .sort((left, right) => left.elapsedMs - right.elapsedMs || left.wonAt.localeCompare(right.wonAt))
-    .slice(0, HIGH_SCORE_LIMIT);
+  const tracks = new Map<string, HighScore[]>();
+  for (const score of scores) {
+    const key = `${highScoreConfigKey(score)}:${score.rescueHints > 0 ? "rescue" : "no-rescue"}`;
+    const track = tracks.get(key) ?? [];
+    track.push(score);
+    tracks.set(key, track);
+  }
+
+  const rankedTracks = [...tracks.entries()]
+    .map(([key, track]) => ({
+      key,
+      scores: track
+        .sort((left, right) => left.elapsedMs - right.elapsedMs || left.wonAt.localeCompare(right.wonAt))
+        .slice(0, HIGH_SCORE_LIMIT),
+    }))
+    .sort((left, right) => {
+      const leftNewest = newestWin(left.scores);
+      const rightNewest = newestWin(right.scores);
+      return rightNewest - leftNewest || left.key.localeCompare(right.key);
+    });
+
+  const ranked: HighScore[] = [];
+  for (let rank = 0; rank < HIGH_SCORE_LIMIT && ranked.length < HIGH_SCORE_STORAGE_LIMIT; rank += 1) {
+    for (const track of rankedTracks) {
+      const score = track.scores[rank];
+      if (score !== undefined) ranked.push(score);
+      if (ranked.length === HIGH_SCORE_STORAGE_LIMIT) break;
+    }
+  }
+  return ranked;
+}
+
+function newestWin(scores: readonly HighScore[]): number {
+  return scores.reduce((latest, score) => Math.max(latest, Date.parse(score.wonAt)), Number.NEGATIVE_INFINITY);
 }
 
 function isScoreDocument(value: unknown): value is { readonly scores: readonly HighScore[] } {
@@ -80,9 +140,23 @@ function isHighScore(value: unknown): value is HighScore {
     isPositiveInteger(score.mines) &&
     score.mines < score.width * score.height &&
     (score.startMode === "auto" || score.startMode === "classic") &&
+    isValidAutoStartSettings(score) &&
     isNonNegativeInteger(score.autoClicks) &&
     isNonNegativeInteger(score.deducedHints) &&
     isNonNegativeInteger(score.rescueHints)
+  );
+}
+
+function isValidAutoStartSettings(score: Record<string, unknown>): boolean {
+  if (!("autoStartSettings" in score)) return true;
+  if (score.autoStartSettings === null) return true;
+  if (score.startMode !== "auto" || typeof score.autoStartSettings !== "object") return false;
+  const settings = score.autoStartSettings as Record<string, unknown>;
+  return (
+    isPositiveInteger(settings.targetSafeCount) &&
+    settings.targetSafeCount <= 20 &&
+    isPositiveInteger(settings.clickLimit) &&
+    settings.clickLimit <= 20
   );
 }
 

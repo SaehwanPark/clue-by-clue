@@ -17,10 +17,12 @@ import { countRevealed } from "../domain/open.js";
 import { deriveStreamSeed, initialRngState, type RngState } from "../domain/rng.js";
 import { createSolverClient } from "../adapters/workerClient.js";
 import {
+  highScoreConfigKey,
   loadHighScores,
   rankHighScores,
   saveHighScores,
   type HighScore,
+  type HighScoreBoardConfig,
   type HighScoreStorage,
 } from "../adapters/highScores.js";
 import { decideHint, type HintDecision, type HintUnavailableReason } from "../assist/hint.js";
@@ -81,7 +83,9 @@ export class MinesweeperApp {
   private readonly resultTitle: HTMLElement;
   private readonly resultStats: HTMLElement;
   private readonly highScoreDialog: HTMLDialogElement;
-  private readonly highScoreList: HTMLOListElement;
+  private readonly highScoreConfigSelect: HTMLSelectElement;
+  private readonly noRescueHighScoreList: HTMLOListElement;
+  private readonly rescueHighScoreList: HTMLOListElement;
   private readonly highScoreStorageStatus: HTMLElement;
   private readonly highScoreStorage: HighScoreStorage | null;
   private highScores: HighScore[] = [];
@@ -105,7 +109,9 @@ export class MinesweeperApp {
     this.highScores = [...storedScores.scores];
     this.highScoreStorageAvailable = storedScores.available;
     this.highScoreDialog = mustQuery<HTMLDialogElement>(this.root, "#high-scores-dialog");
-    this.highScoreList = mustQuery<HTMLOListElement>(this.root, "#high-score-list");
+    this.highScoreConfigSelect = mustQuery<HTMLSelectElement>(this.root, "#high-score-config");
+    this.noRescueHighScoreList = mustQuery<HTMLOListElement>(this.root, "#no-rescue-high-score-list");
+    this.rescueHighScoreList = mustQuery<HTMLOListElement>(this.root, "#rescue-high-score-list");
     this.highScoreStorageStatus = mustQuery(this.root, "#high-score-storage-status");
     this.timerValue = mustQuery(this.root, "#timer-value");
     this.remainingValue = mustQuery(this.root, "#remaining-value");
@@ -172,6 +178,7 @@ export class MinesweeperApp {
     mustQuery<HTMLButtonElement>(this.root, "#high-scores-close").addEventListener("click", () => {
       this.highScoreDialog.close();
     });
+    this.highScoreConfigSelect.addEventListener("change", () => this.renderHighScores());
     this.flagButton.addEventListener("click", () => {
       this.flagMode = !this.flagMode;
       this.flagButton.setAttribute("aria-pressed", String(this.flagMode));
@@ -614,6 +621,7 @@ export class MinesweeperApp {
       height: game.config.height,
       mines: game.config.mines,
       startMode: game.config.startMode,
+      autoStartSettings: game.config.autoStart,
       autoClicks: game.autoStart?.autoClicks.length ?? 0,
       deducedHints: game.hints.deduced,
       rescueHints: game.hints.rescue,
@@ -631,23 +639,99 @@ export class MinesweeperApp {
 
   private renderHighScores(): void {
     this.highScoreStorageStatus.textContent = this.highScoreStorageAvailable
-      ? "가장 빠른 20승을 표시합니다. 보드 크기, 시작 방식, 힌트 사용 여부를 함께 확인하세요."
+      ? "보드 크기·지뢰 수·시작 방식별 비교입니다. 추론 힌트는 구제 없는 순위에 포함하고, 구제 사용은 따로 봅니다."
       : "브라우저 저장소를 사용할 수 없습니다. 기록은 이 페이지가 열려 있는 동안에만 유지됩니다.";
-    const visibleScores = this.highScores.slice(0, 20);
-    if (visibleScores.length === 0) {
+
+    const configurations = new Map<string, HighScoreBoardConfig>();
+    for (const score of this.highScores) {
+      configurations.set(highScoreConfigKey(score), {
+        width: score.width,
+        height: score.height,
+        mines: score.mines,
+        startMode: score.startMode,
+        ...(score.autoStartSettings === undefined
+          ? {}
+          : { autoStartSettings: score.autoStartSettings }),
+      });
+    }
+    const currentConfig: HighScoreBoardConfig = {
+      width: this.game.config.width,
+      height: this.game.config.height,
+      mines: this.game.config.mines,
+      startMode: this.game.config.startMode,
+      autoStartSettings: this.game.config.autoStart,
+    };
+    configurations.set(highScoreConfigKey(currentConfig), currentConfig);
+
+    const previousConfig = this.highScoreConfigSelect.value;
+    const options = [...configurations.entries()].sort((left, right) => {
+      const leftConfig = left[1];
+      const rightConfig = right[1];
+      return leftConfig.width - rightConfig.width ||
+        leftConfig.height - rightConfig.height ||
+        leftConfig.mines - rightConfig.mines ||
+        leftConfig.startMode.localeCompare(rightConfig.startMode) ||
+        (leftConfig.autoStartSettings?.targetSafeCount ?? 0) -
+          (rightConfig.autoStartSettings?.targetSafeCount ?? 0) ||
+        (leftConfig.autoStartSettings?.clickLimit ?? 0) -
+          (rightConfig.autoStartSettings?.clickLimit ?? 0);
+    });
+    this.highScoreConfigSelect.replaceChildren(
+      ...options.map(([key, config]) => {
+        const option = document.createElement("option");
+        option.value = key;
+        const mode = config.startMode === "auto"
+          ? `자동 시작 K ${config.autoStartSettings?.targetSafeCount ?? "?"} / A ${config.autoStartSettings?.clickLimit ?? "?"}`
+          : "클래식";
+        option.textContent = `${config.width}×${config.height} · 지뢰 ${config.mines} · ${mode}`;
+        return option;
+      }),
+    );
+    const currentKey = highScoreConfigKey(currentConfig);
+    const hasCurrentScores = this.highScores.some((score) => highScoreConfigKey(score) === currentKey);
+    const mostRecentScoreKey = this.highScores[0] === undefined
+      ? currentKey
+      : highScoreConfigKey(this.highScores[0]);
+    this.highScoreConfigSelect.value = options.some(([key]) => key === previousConfig)
+      ? previousConfig
+      : hasCurrentScores ? currentKey : mostRecentScoreKey;
+
+    const selectedScores = this.highScores.filter(
+      (score) => highScoreConfigKey(score) === this.highScoreConfigSelect.value,
+    );
+    this.renderHighScoreTrack(
+      this.noRescueHighScoreList,
+      selectedScores.filter((score) => score.rescueHints === 0).slice(0, 20),
+      "이 설정에서 구제 힌트 없이 이긴 기록이 없습니다.",
+    );
+    this.renderHighScoreTrack(
+      this.rescueHighScoreList,
+      selectedScores.filter((score) => score.rescueHints > 0).slice(0, 20),
+      "이 설정에서 구제 힌트를 사용해 이긴 기록이 없습니다.",
+    );
+  }
+
+  private renderHighScoreTrack(
+    list: HTMLOListElement,
+    scores: readonly HighScore[],
+    emptyMessage: string,
+  ): void {
+    if (scores.length === 0) {
       const empty = document.createElement("li");
-      empty.textContent = "아직 저장된 승리 기록이 없습니다.";
-      this.highScoreList.replaceChildren(empty);
+      empty.textContent = emptyMessage;
+      list.replaceChildren(empty);
       return;
     }
 
-    this.highScoreList.replaceChildren(
-      ...visibleScores.map((score, index) => {
+    list.replaceChildren(
+      ...scores.map((score, index) => {
         const item = document.createElement("li");
         const heading = document.createElement("strong");
         heading.textContent = `${index + 1}. ${formatElapsed(score.elapsedMs)}`;
         const details = document.createElement("span");
-        const mode = score.startMode === "auto" ? "자동 시작" : "클래식";
+        const mode = score.startMode === "auto"
+          ? `자동 시작 K ${score.autoStartSettings?.targetSafeCount ?? "?"} / A ${score.autoStartSettings?.clickLimit ?? "?"}`
+          : "클래식";
         details.textContent = `${score.width}×${score.height} · 지뢰 ${score.mines} · ${mode} · ` +
           `자동 클릭 ${score.autoClicks}회 · 힌트 추론 ${score.deducedHints} / 구제 ${score.rescueHints}`;
         const date = document.createElement("time");
@@ -1024,7 +1108,7 @@ const LAYOUT = `
             <div class="field"><label for="target-safe-count">목표 안전 K</label><input id="target-safe-count" type="number" min="1" max="20" step="1" value="10" /></div>
             <div class="field"><label for="click-limit">자동 클릭 상한 A</label><input id="click-limit" type="number" min="1" max="20" step="1" value="20" /></div>
           </div>
-          <p class="hint-text">설정 변경은 다음 판부터 적용됩니다. 사용자 정의는 최대 1,200칸입니다.</p>
+          <p class="hint-text">설정 변경은 다음 판부터 적용됩니다. 사용자 정의는 최대 1,200칸입니다. 자동 시작은 추측 없는 판을 보장하지 않습니다.</p>
         </section>
         <section class="panel section" aria-label="힌트와 조작">
           <h2>힌트와 조작</h2>
@@ -1041,7 +1125,20 @@ const LAYOUT = `
           <button type="button" class="button" id="high-scores-close">닫기</button>
         </div>
         <p class="hint-text" id="high-score-storage-status"></p>
-        <ol class="high-score-list" id="high-score-list"></ol>
+        <div class="field high-score-filter">
+          <label for="high-score-config">비교할 보드 설정</label>
+          <select id="high-score-config"></select>
+        </div>
+        <div class="high-score-tracks">
+          <section class="high-score-track" aria-labelledby="no-rescue-high-scores-title">
+            <h3 id="no-rescue-high-scores-title">구제 힌트 없이 (추론 힌트 허용)</h3>
+            <ol class="high-score-list" id="no-rescue-high-score-list"></ol>
+          </section>
+          <section class="high-score-track" aria-labelledby="rescue-high-scores-title">
+            <h3 id="rescue-high-scores-title">구제 힌트 사용</h3>
+            <ol class="high-score-list" id="rescue-high-score-list"></ol>
+          </section>
+        </div>
       </div>
     </dialog>
   </div>

@@ -3,11 +3,12 @@
 All notable changes are recorded here. The format follows Keep a Changelog and the project uses
 semantic versioning for rules, metrics, generator, and solver contracts.
 
-## [Unreleased]
+## [0.1.0] - 2026-11-14
 
 ### Added
 
 - Initial repository guidance, canonical documents, and delivery workflow.
+- A reproducible exact-solver benchmark covering seeded expert and 1,200-cell custom-board snapshots, with completion, hint-proof availability, and DFS/DP work counts.
 - Timer starts on the first human board input, not during automatic start or a pre-move hint; wins
   without a timed human move are not ranked as zero-second scores.
 - Default settings now select expert difficulty with safe-target K 10 and auto-click limit A 20.
@@ -32,3 +33,8 @@ semantic versioning for rules, metrics, generator, and solver contracts.
   disconnected auto sampling, Worker failure handoff, cancellation, and protocol validation.
 - Added a `file://` Playwright smoke test for auto-start, Worker hints, stale-hint cancellation,
   hidden-truth isolation, and external-request absence; Chromium passed, Firefox was unavailable.
+
+### Changed
+
+- Local high scores are now selected by matching board dimensions, mine count, and start mode (including auto-start K/A). Rescue-assisted victories have a separate ranking from wins without rescue; storage is bounded to 50 scores per comparison track and 500 total. Legacy automatic-start records without K/A remain loadable under an unknown-settings track.
+- The settings panel explicitly states that automatic start does not guarantee a no-guess board. No-guess generation remains deferred until its search costs and stop behavior can be bounded.
