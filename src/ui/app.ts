@@ -16,6 +16,13 @@ import type { Coord } from "../domain/grid.js";
 import { countRevealed } from "../domain/open.js";
 import { deriveStreamSeed, initialRngState, type RngState } from "../domain/rng.js";
 import { createSolverClient } from "../adapters/workerClient.js";
+import {
+  loadHighScores,
+  rankHighScores,
+  saveHighScores,
+  type HighScore,
+  type HighScoreStorage,
+} from "../adapters/highScores.js";
 import { decideHint, type HintDecision, type HintUnavailableReason } from "../assist/hint.js";
 import { eligibleCandidates } from "../assist/candidates.js";
 import { runAutoStart } from "../assist/autostart.js";
@@ -29,7 +36,7 @@ import {
   type Difficulty,
   type UserSettings,
 } from "../settings.js";
-import { createGameId, createSeed, monotonicNow } from "../app/effects.js";
+import { createGameId, createSeed, monotonicNow, utcNowIso } from "../app/effects.js";
 
 type Tone = "neutral" | "success" | "warning" | "error";
 
@@ -63,6 +70,7 @@ export class MinesweeperApp {
   private readonly solver = createSolverClient(SOLVER_WORKER_SOURCE);
   private readonly root: HTMLElement;
   private readonly board: HTMLElement;
+  private readonly boardScroll: HTMLElement;
   private readonly timerValue: HTMLElement;
   private readonly remainingValue: HTMLElement;
   private readonly statusValue: HTMLElement;
@@ -72,6 +80,13 @@ export class MinesweeperApp {
   private readonly result: HTMLElement;
   private readonly resultTitle: HTMLElement;
   private readonly resultStats: HTMLElement;
+  private readonly highScoreDialog: HTMLDialogElement;
+  private readonly highScoreList: HTMLOListElement;
+  private readonly highScoreStorageStatus: HTMLElement;
+  private readonly highScoreStorage: HighScoreStorage | null;
+  private highScores: HighScore[] = [];
+  private highScoreStorageAvailable = true;
+  private readonly boardResizeObserver: ResizeObserver;
   private readonly hintButton: HTMLButtonElement;
   private readonly flagButton: HTMLButtonElement;
   private readonly autoStartToggle: HTMLInputElement;
@@ -83,6 +98,15 @@ export class MinesweeperApp {
     this.root = root;
     this.root.innerHTML = LAYOUT;
     this.board = mustQuery<HTMLElement>(this.root, "#board");
+    this.boardScroll = mustQuery<HTMLElement>(this.root, "#board-scroll");
+    this.boardResizeObserver = new ResizeObserver(() => this.scaleBoard());
+    this.highScoreStorage = getLocalStorage();
+    const storedScores = loadHighScores(this.highScoreStorage);
+    this.highScores = [...storedScores.scores];
+    this.highScoreStorageAvailable = storedScores.available;
+    this.highScoreDialog = mustQuery<HTMLDialogElement>(this.root, "#high-scores-dialog");
+    this.highScoreList = mustQuery<HTMLOListElement>(this.root, "#high-score-list");
+    this.highScoreStorageStatus = mustQuery(this.root, "#high-score-storage-status");
     this.timerValue = mustQuery(this.root, "#timer-value");
     this.remainingValue = mustQuery(this.root, "#remaining-value");
     this.statusValue = mustQuery(this.root, "#status-value");
@@ -102,6 +126,7 @@ export class MinesweeperApp {
     this.game = this.makeGame(this.defaultConfig());
     this.bindControls();
     this.buildBoard();
+    this.boardResizeObserver.observe(this.boardScroll);
     this.render();
     this.bindLifecycle();
     this.beginAutoStart();
@@ -137,6 +162,15 @@ export class MinesweeperApp {
     });
     mustQuery<HTMLButtonElement>(this.root, "#new-game-result").addEventListener("click", () => {
       this.startNewGameFromControls();
+    });
+    mustQuery<HTMLButtonElement>(this.root, "#high-scores-button").addEventListener("click", () => {
+      this.showHighScores();
+    });
+    mustQuery<HTMLButtonElement>(this.root, "#high-scores-result").addEventListener("click", () => {
+      this.showHighScores();
+    });
+    mustQuery<HTMLButtonElement>(this.root, "#high-scores-close").addEventListener("click", () => {
+      this.highScoreDialog.close();
     });
     this.flagButton.addEventListener("click", () => {
       this.flagMode = !this.flagMode;
@@ -237,6 +271,7 @@ export class MinesweeperApp {
     const width = this.game.config.width;
     const height = this.game.config.height;
     this.board.style.setProperty("--cols", String(width));
+    this.scaleBoard();
     this.board.setAttribute("aria-rowcount", String(height));
     this.board.setAttribute("aria-colcount", String(width));
     const buttons: HTMLButtonElement[] = [];
@@ -254,6 +289,26 @@ export class MinesweeperApp {
     this.board.replaceChildren(...buttons);
     this.cellButtons = buttons;
     this.updateBoard();
+  }
+
+  private scaleBoard(): void {
+    const columns = this.game.config.width;
+    const available = this.boardScroll.clientWidth - 12;
+    if (available <= 0) return;
+
+    let gap = 3;
+    let cell = Math.min(30, (available - (columns - 1) * gap) / columns);
+    if (cell < 24) {
+      gap = 2;
+      cell = Math.min(30, (available - (columns - 1) * gap) / columns);
+    }
+    if (cell < 18) {
+      gap = 1;
+      cell = Math.min(30, (available - (columns - 1) * gap) / columns);
+    }
+    this.board.style.setProperty("--cell", `${cell}px`);
+    this.board.style.setProperty("--cell-gap", `${gap}px`);
+    this.board.style.setProperty("--cell-font", `${Math.max(6, cell * 0.55)}px`);
   }
 
   private updateBoard(): void {
@@ -370,6 +425,7 @@ export class MinesweeperApp {
     const previousStatus = this.game.status.kind;
     this.game = next;
     this.syncTimer();
+    if (previousStatus !== "won" && next.status.kind === "won") this.recordHighScore(next);
     this.notice = null;
     this.updateBoard();
     this.renderInfo();
@@ -542,6 +598,59 @@ export class MinesweeperApp {
         dd.textContent = value;
         wrapper.append(dt, dd);
         return wrapper;
+      }),
+    );
+  }
+
+  private recordHighScore(game: Game): void {
+    const score: HighScore = {
+      wonAt: utcNowIso(),
+      elapsedMs: elapsedMs(game, monotonicNow()),
+      width: game.config.width,
+      height: game.config.height,
+      mines: game.config.mines,
+      startMode: game.config.startMode,
+      autoClicks: game.autoStart?.autoClicks.length ?? 0,
+      deducedHints: game.hints.deduced,
+      rescueHints: game.hints.rescue,
+    };
+    this.highScores = rankHighScores([...this.highScores, score]);
+    if (this.highScoreStorageAvailable) {
+      this.highScoreStorageAvailable = saveHighScores(this.highScoreStorage, this.highScores);
+    }
+  }
+
+  private showHighScores(): void {
+    this.renderHighScores();
+    if (!this.highScoreDialog.open) this.highScoreDialog.showModal();
+  }
+
+  private renderHighScores(): void {
+    this.highScoreStorageStatus.textContent = this.highScoreStorageAvailable
+      ? "가장 빠른 20승을 표시합니다. 보드 크기, 시작 방식, 힌트 사용 여부를 함께 확인하세요."
+      : "브라우저 저장소를 사용할 수 없습니다. 기록은 이 페이지가 열려 있는 동안에만 유지됩니다.";
+    const visibleScores = this.highScores.slice(0, 20);
+    if (visibleScores.length === 0) {
+      const empty = document.createElement("li");
+      empty.textContent = "아직 저장된 승리 기록이 없습니다.";
+      this.highScoreList.replaceChildren(empty);
+      return;
+    }
+
+    this.highScoreList.replaceChildren(
+      ...visibleScores.map((score, index) => {
+        const item = document.createElement("li");
+        const heading = document.createElement("strong");
+        heading.textContent = `${index + 1}. ${formatElapsed(score.elapsedMs)}`;
+        const details = document.createElement("span");
+        const mode = score.startMode === "auto" ? "자동 시작" : "클래식";
+        details.textContent = `${score.width}×${score.height} · 지뢰 ${score.mines} · ${mode} · ` +
+          `자동 클릭 ${score.autoClicks}회 · 힌트 추론 ${score.deducedHints} / 구제 ${score.rescueHints}`;
+        const date = document.createElement("time");
+        date.dateTime = score.wonAt;
+        date.textContent = new Date(score.wonAt).toLocaleString();
+        item.append(heading, details, date);
+        return item;
       }),
     );
   }
@@ -840,6 +949,7 @@ export class MinesweeperApp {
   private bindLifecycle(): void {
     window.addEventListener("beforeunload", () => {
       this.stopTimer();
+      this.boardResizeObserver.disconnect();
       this.cancelAutoStart();
       this.cancelHintRequest();
       this.solver.dispose();
@@ -861,6 +971,7 @@ const LAYOUT = `
           <button type="button" class="button primary" id="new-game">새 게임</button>
           <button type="button" class="button" id="hint-button" disabled>힌트</button>
           <button type="button" class="button" id="flag-button" aria-pressed="false">깃발 모드: 끔</button>
+          <button type="button" class="button" id="high-scores-button">최고 기록</button>
           <span class="hint-text" id="game-meta"></span>
         </div>
         <div class="metric-strip">
@@ -870,7 +981,7 @@ const LAYOUT = `
         </div>
         <p class="status-text" id="status-line" role="status" aria-live="polite"></p>
         <p class="auto-report" id="auto-start-report" role="status" aria-live="polite" hidden></p>
-        <div class="board-scroll">
+        <div class="board-scroll" id="board-scroll">
           <div class="board" id="board" role="grid" aria-label="지뢰찾기 보드"></div>
         </div>
         <p class="legend">좌클릭: 열기/코드 · 우클릭 또는 F: 깃발 · 방향키: 이동 · Enter/Space: 열기/코드</p>
@@ -879,6 +990,7 @@ const LAYOUT = `
           <dl class="result-grid" id="result-stats"></dl>
           <div class="toolbar">
             <button type="button" class="button primary" id="new-game-result">새 게임</button>
+            <button type="button" class="button" id="high-scores-result">최고 기록 보기</button>
           </div>
         </div>
       </section>
@@ -918,8 +1030,26 @@ const LAYOUT = `
         </section>
       </aside>
     </div>
+    <dialog class="high-score-dialog" id="high-scores-dialog" aria-labelledby="high-scores-title">
+      <div class="high-score-content">
+        <div class="dialog-heading">
+          <h2 id="high-scores-title">최고 기록</h2>
+          <button type="button" class="button" id="high-scores-close">닫기</button>
+        </div>
+        <p class="hint-text" id="high-score-storage-status"></p>
+        <ol class="high-score-list" id="high-score-list"></ol>
+      </div>
+    </dialog>
   </div>
 `;
+
+function getLocalStorage(): HighScoreStorage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
 
 function mustQuery<T extends Element = HTMLElement>(root: ParentNode, selector: string): T {
   const element = root.querySelector<T>(selector);

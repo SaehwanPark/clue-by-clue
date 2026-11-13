@@ -23,7 +23,8 @@ assist ----> app/controller ----> adapters/worker, storage
 - `app` coordinates pure transitions with effects: monotonic time, seed/PRNG streams, storage,
   Worker requests, and stale-result checks.
 - `adapters` and `ui` own browser and DOM boundaries. Inputs crossing those boundaries are
-  parsed from `unknown`.
+  parsed from `unknown`; `adapters/highScores` validates the versioned local score document and
+  treats browser storage failure as an explicit in-memory fallback.
 
 ## State model
 

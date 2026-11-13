@@ -107,7 +107,7 @@ button {
 .board {
   display: grid;
   grid-template-columns: repeat(var(--cols, 9), var(--cell));
-  gap: 3px;
+  gap: var(--cell-gap, 3px);
   width: max-content;
   padding: 4px;
   border-radius: 8px;
@@ -125,7 +125,7 @@ button {
   display: grid;
   place-items: center;
   font-weight: 750;
-  font-size: 0.92rem;
+  font-size: var(--cell-font, 0.92rem);
   line-height: 1;
   user-select: none;
   -webkit-user-select: none;
@@ -371,6 +371,67 @@ button {
 .result h2 {
   margin: 0 0 8px;
   font-size: 1.05rem;
+}
+
+.high-score-dialog {
+  width: min(620px, calc(100vw - 24px));
+  max-height: min(80vh, 720px);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 18px 50px rgb(0 0 0 / 45%);
+}
+
+.high-score-dialog::backdrop {
+  background: rgb(0 0 0 / 65%);
+}
+
+.high-score-content {
+  padding: 18px;
+}
+
+.dialog-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.dialog-heading h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.high-score-list {
+  display: grid;
+  gap: 8px;
+  max-height: 55vh;
+  overflow-y: auto;
+  margin: 14px 0 0;
+  padding-left: 28px;
+}
+
+.high-score-list li {
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #121a23;
+}
+
+.high-score-list li strong,
+.high-score-list li span,
+.high-score-list li time {
+  display: block;
+}
+
+.high-score-list li span,
+.high-score-list li time {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.4;
 }
 
 .result-grid {

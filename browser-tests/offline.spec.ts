@@ -24,6 +24,10 @@ test("offline artifact runs auto-start and Worker-backed hints without leaking t
   await expect(page.locator("#difficulty")).toHaveValue("expert");
   await expect(page.locator("#target-safe-count")).toHaveValue("10");
   await expect(page.locator("#click-limit")).toHaveValue("20");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(() =>
+    page.locator("#board-scroll").evaluate((element) => element.scrollWidth <= element.clientWidth),
+  ).toBe(true);
   await page.waitForTimeout(250);
   await expect(page.locator("#timer-value")).toHaveText("00:00.0");
   await expect.poll(() => workerUrls.length).toBeGreaterThan(0);
@@ -63,4 +67,33 @@ test("offline artifact runs auto-start and Worker-backed hints without leaking t
   expect(externalRequests).toEqual([]);
   expect(pageErrors).toEqual([]);
   expect(consoleErrors).toEqual([]);
+});
+
+test("shows local high scores after a human victory", async ({ page }) => {
+  await page.goto(pathToFileURL(resolve("dist/minesweeper.html")).href);
+  await expect(page.locator("#auto-start-report")).toContainText("자동 시작:", { timeout: 30_000 });
+
+  await page.locator("#difficulty").selectOption("custom");
+  await page.locator("#custom-width").fill("2");
+  await page.locator("#custom-height").fill("2");
+  await page.locator("#custom-mines").fill("3");
+  await page.locator("#auto-start-enabled").uncheck();
+  await page.locator("#new-game").click();
+  await page.locator(".cell").first().click();
+  await expect(page.locator("#result-title")).toHaveText("승리");
+
+  await page.locator("#high-scores-button").click();
+  await expect(page.locator("#high-scores-dialog")).toBeVisible();
+  await expect(page.locator("#high-score-list li")).toHaveCount(1);
+  await expect(page.locator("#high-score-list li").first()).toContainText("2×2 · 지뢰 3 · 클래식");
+  await expect(page.locator("#high-score-list li").first()).toContainText("힌트 추론 0 / 구제 0");
+
+  const storageStatus = await page.locator("#high-score-storage-status").textContent();
+  if (storageStatus?.startsWith("가장 빠른")) {
+    await page.reload();
+    await expect(page.locator("#auto-start-report")).toContainText("자동 시작:", { timeout: 30_000 });
+    await page.locator("#high-scores-button").click();
+    await expect(page.locator("#high-score-list li")).toHaveCount(1);
+    await expect(page.locator("#high-score-list li").first()).toContainText("2×2 · 지뢰 3 · 클래식");
+  }
 });
