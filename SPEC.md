@@ -5,7 +5,7 @@ acceptance matrix live in `docs/minesweeper-implementation-spec.md`.
 
 ## Release and versioning
 
-The current target release is `v0.1.0`. Small fixes increment the patch by `0.0.1` (for example,
+The initial release is `v0.1.0`. Small fixes increment the patch by `0.0.1` (for example,
 `v0.1.1`); substantial changes to the game experience increment the minor by `0.1.0` (for example,
 `v0.2.0`); a major release or compatibility change uses `1.0.0`. Keep the package version,
 changelog, Git tag, and GitHub release aligned.

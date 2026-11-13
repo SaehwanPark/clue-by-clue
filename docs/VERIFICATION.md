@@ -3,10 +3,11 @@
 ## Checks
 
 - `npm run typecheck` — pass.
-- `npm test` — pass (11 files, 97 tests).
+- `npm test` — pass (11 files, 98 tests).
 - `npm run benchmark:solver` — pass; 144 deterministic snapshots measured (see the issue #6
   results below).
-- `npm run build` — pass; generated `dist/minesweeper.html` (130,728 bytes).
+- `npm run build` — pass; generated `dist/minesweeper.html` (130,875 bytes). No external URLs,
+  script/style references, or imports were found in the artifact.
 - `npm run test:browser` — pass (3 Playwright smoke tests) against the generated artifact opened
   directly from `file://` when using the available Chromium binary override below.
 
@@ -36,8 +37,9 @@ These are deterministic stress samples, not a random-player completion-rate esti
 Every measured snapshot had an eligible hint candidate. All incomplete results in this corpus still
 contained at least one proven-safe eligible hint, so the observed rate of solver-budget exhaustion
 causing a hint refusal was 0/144. The expert corpus does show that some snapshots reach the DFS
-limit; expand the corpus before treating these rates as representative of live play. No budget or
-solver strategy change was made from this limited sample.
+limit; its `200,001` diagnostic count includes the first rejected work attempt after the configured
+200,000-node budget. Expand the corpus before treating these rates as representative of live play.
+No budget or solver strategy change was made from this limited sample.
 
 ## Browser environment
 

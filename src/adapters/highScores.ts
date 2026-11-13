@@ -16,9 +16,11 @@ export interface HighScoreBoardConfig {
 }
 
 export function highScoreConfigKey(config: HighScoreBoardConfig): string {
-  const autoStartSettings = config.startMode === "auto"
-    ? config.autoStartSettings ?? "unknown"
-    : null;
+  const autoStartSettings = config.startMode !== "auto" || config.autoStartSettings === null
+    ? null
+    : config.autoStartSettings === undefined
+      ? "unknown"
+      : [config.autoStartSettings.targetSafeCount, config.autoStartSettings.clickLimit];
   return JSON.stringify([
     config.width,
     config.height,

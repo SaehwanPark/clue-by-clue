@@ -1290,7 +1290,7 @@ button {
   var HIGH_SCORE_LIMIT = 50;
   var HIGH_SCORE_STORAGE_LIMIT = 500;
   function highScoreConfigKey(config) {
-    const autoStartSettings = config.startMode === "auto" ? config.autoStartSettings ?? "unknown" : null;
+    const autoStartSettings = config.startMode !== "auto" || config.autoStartSettings === null ? null : config.autoStartSettings === void 0 ? "unknown" : [config.autoStartSettings.targetSafeCount, config.autoStartSettings.clickLimit];
     return JSON.stringify([
       config.width,
       config.height,
@@ -2217,7 +2217,7 @@ button {
       if (!this.highScoreDialog.open) this.highScoreDialog.showModal();
     }
     renderHighScores() {
-      this.highScoreStorageStatus.textContent = this.highScoreStorageAvailable ? "\uBCF4\uB4DC \uD06C\uAE30\xB7\uC9C0\uB8B0 \uC218\xB7\uC2DC\uC791 \uBC29\uC2DD\uBCC4 \uBE44\uAD50\uC785\uB2C8\uB2E4. \uCD94\uB860 \uD78C\uD2B8\uB294 \uAD6C\uC81C \uC5C6\uB294 \uC21C\uC704\uC5D0 \uD3EC\uD568\uD558\uACE0, \uAD6C\uC81C \uC0AC\uC6A9\uC740 \uB530\uB85C \uBD05\uB2C8\uB2E4." : "\uBE0C\uB77C\uC6B0\uC800 \uC800\uC7A5\uC18C\uB97C \uC0AC\uC6A9\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4. \uAE30\uB85D\uC740 \uC774 \uD398\uC774\uC9C0\uAC00 \uC5F4\uB824 \uC788\uB294 \uB3D9\uC548\uC5D0\uB9CC \uC720\uC9C0\uB429\uB2C8\uB2E4.";
+      this.highScoreStorageStatus.textContent = this.highScoreStorageAvailable ? "\uBCF4\uB4DC \uD06C\uAE30\xB7\uC9C0\uB8B0 \uC218\xB7\uC2DC\uC791 \uBC29\uC2DD(K/A \uD3EC\uD568)\uBCC4 \uBE44\uAD50\uC785\uB2C8\uB2E4. \uCD94\uB860 \uD78C\uD2B8\uB294 \uAD6C\uC81C \uC5C6\uB294 \uC21C\uC704\uC5D0 \uD3EC\uD568\uD558\uACE0, \uAD6C\uC81C \uC0AC\uC6A9\uC740 \uB530\uB85C \uBD05\uB2C8\uB2E4." : "\uBE0C\uB77C\uC6B0\uC800 \uC800\uC7A5\uC18C\uB97C \uC0AC\uC6A9\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4. \uAE30\uB85D\uC740 \uC774 \uD398\uC774\uC9C0\uAC00 \uC5F4\uB824 \uC788\uB294 \uB3D9\uC548\uC5D0\uB9CC \uC720\uC9C0\uB429\uB2C8\uB2E4.";
       const configurations = /* @__PURE__ */ new Map();
       for (const score of this.highScores) {
         configurations.set(highScoreConfigKey(score), {

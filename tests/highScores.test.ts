@@ -118,6 +118,17 @@ describe("local high scores", () => {
       available: true,
       scores: [legacyScore],
     });
+    expect(rankHighScores([legacyScore, highScore(2500, "2026-01-02T00:00:00.000Z")])).toHaveLength(2);
+  });
+
+  it("rejects out-of-range auto-start settings in stored scores", () => {
+    const invalid = {
+      ...highScore(3000, "2026-01-01T00:00:00.000Z"),
+      autoStartSettings: { targetSafeCount: 21, clickLimit: 20 },
+    };
+    const stored = memoryStorage(JSON.stringify({ schemaVersion: 1, scores: [invalid] }));
+
+    expect(loadHighScores(stored.storage)).toEqual({ available: true, scores: [] });
   });
 
   it("ignores unsupported or malformed stored data without failing", () => {

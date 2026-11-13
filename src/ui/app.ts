@@ -639,7 +639,7 @@ export class MinesweeperApp {
 
   private renderHighScores(): void {
     this.highScoreStorageStatus.textContent = this.highScoreStorageAvailable
-      ? "보드 크기·지뢰 수·시작 방식별 비교입니다. 추론 힌트는 구제 없는 순위에 포함하고, 구제 사용은 따로 봅니다."
+      ? "보드 크기·지뢰 수·시작 방식(K/A 포함)별 비교입니다. 추론 힌트는 구제 없는 순위에 포함하고, 구제 사용은 따로 봅니다."
       : "브라우저 저장소를 사용할 수 없습니다. 기록은 이 페이지가 열려 있는 동안에만 유지됩니다.";
 
     const configurations = new Map<string, HighScoreBoardConfig>();
