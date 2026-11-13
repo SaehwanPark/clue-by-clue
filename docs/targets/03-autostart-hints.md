@@ -22,9 +22,8 @@
 ## Verification
 
 - `npm run typecheck`, `npm test` (87 tests), and `npm run build` pass.
-- `dist/minesweeper.html` was opened from `file://` in headless Chromium 1248. Default auto start
-  reached a target handoff (`K 2 / A 5`, 2 auto clicks, 13 opened cells), then the hint button
-  produced a `deduced` hint through the inlined Worker. No page/console errors occurred, closed
-  cell labels contained no mine truth, and no mine classes were present during play.
+- `npm run test:browser` passes against the generated `file://` artifact in headless Chromium. The
+  smoke test covers auto-start handoff, Worker-backed hints, pending-hint cancellation on board
+  input, hidden-truth isolation, and the absence of external requests or browser errors.
 - Firefox was not installed in the verification environment; it remains for the final browser
-  matrix in target 5.
+  matrix in target 5. See `docs/VERIFICATION.md` for environment-specific details.

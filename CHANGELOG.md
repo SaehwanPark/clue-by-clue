@@ -24,5 +24,5 @@ semantic versioning for rules, metrics, generator, and solver contracts.
   duplicate-request suppression, stale-result rejection, and abort/terminate handling.
 - Hint/auto-start tests for candidate adjacency, incomplete no-rescue, uneven rescue selection,
   disconnected auto sampling, Worker failure handoff, cancellation, and protocol validation.
-- Verified a Worker-backed deduced hint from `file://` in Chromium 1248; Firefox was not available
-  in the verification environment.
+- Added a `file://` Playwright smoke test for auto-start, Worker hints, stale-hint cancellation,
+  hidden-truth isolation, and external-request absence; Chromium passed, Firefox was unavailable.
