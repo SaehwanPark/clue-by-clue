@@ -8,6 +8,8 @@ semantic versioning for rules, metrics, generator, and solver contracts.
 ### Added
 
 - Initial repository guidance, canonical documents, and delivery workflow.
+- Timer starts on the first human board input, not during automatic start or a pre-move hint.
+- Default settings now select expert difficulty with safe-target K 10 and auto-click limit A 20.
 - Deterministic versioned board generation, iterative reveal/expansion, flags, chords, timers,
   counters, and a keyboard/touch-capable playable board.
 - Contract tests for RNG goldens, board generation, expansion, chord loss priority, and public

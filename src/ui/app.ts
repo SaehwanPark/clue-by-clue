@@ -103,7 +103,7 @@ export class MinesweeperApp {
     this.bindControls();
     this.buildBoard();
     this.render();
-    this.startTimer();
+    this.bindLifecycle();
     this.beginAutoStart();
   }
 
@@ -207,6 +207,7 @@ export class MinesweeperApp {
     }
     this.cancelAutoStart();
     this.cancelHintRequest();
+    this.stopTimer();
     this.settings = validation.settings;
     this.game = this.makeGame(validation.config);
     this.focusedIndex = 0;
@@ -323,7 +324,7 @@ export class MinesweeperApp {
     const before = this.game;
     const coord = this.coordFromIndex(index);
     const next = this.flagMode
-      ? toggleFlag(before, coord)
+      ? toggleFlag(before, coord, monotonicNow())
       : primaryAction(before, coord, monotonicNow());
     this.commitBoardInput(
       before,
@@ -345,7 +346,7 @@ export class MinesweeperApp {
       return;
     }
     const before = this.game;
-    const next = toggleFlag(before, this.coordFromIndex(index));
+    const next = toggleFlag(before, this.coordFromIndex(index), monotonicNow());
     this.commitBoardInput(before, next, "열린 칸에는 깃발을 놓을 수 없습니다.");
   }
 
@@ -368,6 +369,7 @@ export class MinesweeperApp {
   private applyGame(next: Game): void {
     const previousStatus = this.game.status.kind;
     this.game = next;
+    this.syncTimer();
     this.notice = null;
     this.updateBoard();
     this.renderInfo();
@@ -569,7 +571,6 @@ export class MinesweeperApp {
           result.kind === "error" ? result.message : "자동 시작 분석 요청이 취소되었습니다.",
         );
       },
-      now: monotonicNow,
       isCancelled: () => controller.signal.aborted || this.game.gameId !== started.gameId,
       onProgress: (progress) => {
         if (controller.signal.aborted || this.game.gameId !== started.gameId) return;
@@ -820,12 +821,25 @@ export class MinesweeperApp {
     return index;
   }
 
-  private startTimer(): void {
-    this.timer = window.setInterval(() => {
-      this.renderInfo();
-    }, 100);
+  private syncTimer(): void {
+    if (this.game.startedAt !== null && !isFinished(this.game) && this.timer === null) {
+      this.timer = window.setInterval(() => {
+        this.renderInfo();
+      }, 100);
+    } else if ((this.game.startedAt === null || isFinished(this.game)) && this.timer !== null) {
+      this.stopTimer();
+    }
+  }
+
+  private stopTimer(): void {
+    if (this.timer === null) return;
+    window.clearInterval(this.timer);
+    this.timer = null;
+  }
+
+  private bindLifecycle(): void {
     window.addEventListener("beforeunload", () => {
-      if (this.timer !== null) window.clearInterval(this.timer);
+      this.stopTimer();
       this.cancelAutoStart();
       this.cancelHintRequest();
       this.solver.dispose();
@@ -875,24 +889,24 @@ const LAYOUT = `
             <label for="difficulty">난이도</label>
             <select id="difficulty">
               <option value="beginner">초급 · 9×9 / 10</option>
-              <option value="intermediate" selected>중급 · 16×16 / 40</option>
-              <option value="expert">고급 · 30×16 / 99</option>
+              <option value="intermediate">중급 · 16×16 / 40</option>
+              <option value="expert" selected>고급 · 30×16 / 99</option>
               <option value="custom">사용자 정의</option>
             </select>
           </div>
           <div id="custom-fields" class="custom-fields" hidden>
             <div class="inline-fields">
-              <div class="field"><label for="custom-width">가로 (2–40)</label><input id="custom-width" type="number" min="2" max="40" step="1" value="16" /></div>
+              <div class="field"><label for="custom-width">가로 (2–40)</label><input id="custom-width" type="number" min="2" max="40" step="1" value="30" /></div>
               <div class="field"><label for="custom-height">세로 (2–40)</label><input id="custom-height" type="number" min="2" max="40" step="1" value="16" /></div>
             </div>
-            <div class="field"><label for="custom-mines">지뢰 수</label><input id="custom-mines" type="number" min="1" step="1" value="40" /></div>
+            <div class="field"><label for="custom-mines">지뢰 수</label><input id="custom-mines" type="number" min="1" step="1" value="99" /></div>
           </div>
           <div class="field checkbox-field">
             <label><input id="auto-start-enabled" type="checkbox" checked /> 자동 시작 사용</label>
           </div>
           <div class="inline-fields">
-            <div class="field"><label for="target-safe-count">목표 안전 K</label><input id="target-safe-count" type="number" min="1" max="20" step="1" value="2" /></div>
-            <div class="field"><label for="click-limit">자동 클릭 상한 A</label><input id="click-limit" type="number" min="1" max="20" step="1" value="5" /></div>
+            <div class="field"><label for="target-safe-count">목표 안전 K</label><input id="target-safe-count" type="number" min="1" max="20" step="1" value="10" /></div>
+            <div class="field"><label for="click-limit">자동 클릭 상한 A</label><input id="click-limit" type="number" min="1" max="20" step="1" value="20" /></div>
           </div>
           <p class="hint-text">설정 변경은 다음 판부터 적용됩니다. 사용자 정의는 최대 1,200칸입니다.</p>
         </section>

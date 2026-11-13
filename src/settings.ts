@@ -16,7 +16,7 @@ export const PRESETS: Readonly<Record<Exclude<Difficulty, "custom">, BoardPreset
   expert: { label: "고급", width: 30, height: 16, mines: 99 },
 };
 
-export const DEFAULT_DIFFICULTY: Difficulty = "intermediate";
+export const DEFAULT_DIFFICULTY: Difficulty = "expert";
 
 export interface UserSettings {
   readonly difficulty: Difficulty;
@@ -30,12 +30,12 @@ export interface UserSettings {
 
 export const DEFAULT_SETTINGS: UserSettings = {
   difficulty: DEFAULT_DIFFICULTY,
-  customWidth: 16,
+  customWidth: 30,
   customHeight: 16,
-  customMines: 40,
+  customMines: 99,
   autoStartEnabled: true,
-  targetSafeCount: 2,
-  clickLimit: 5,
+  targetSafeCount: 10,
+  clickLimit: 20,
 };
 
 export type SettingsValidation =

@@ -40,11 +40,11 @@ describe("classic game transitions", () => {
 
   it("disables flags before the classic first reveal and after the game ends", () => {
     const game = createGame({ gameId: "g1", seed: 7, config: CLASSIC });
-    expect(toggleFlag(game, { row: 0, col: 0 })).toBe(game);
+    expect(toggleFlag(game, { row: 0, col: 0 }, 100)).toBe(game);
     const truth = boardFromMines(3, 3, [8]);
     const won = revealTile(playingGame(truth), coord(0, 3), 0);
     expect(won.status.kind).toBe("won");
-    expect(toggleFlag(won, coord(0, 3))).toBe(won);
+    expect(toggleFlag(won, coord(0, 3), 10)).toBe(won);
   });
 
   it("starts healthily but never places a mine under the first reveal", () => {
@@ -85,6 +85,14 @@ describe("hint reveal transitions", () => {
     expect(after.hints).toEqual({ deduced: 1, rescue: 0 });
   });
 
+  it("does not start the timer for a hint before the first human move", () => {
+    const truth = boardFromMines(3, 3, [8]);
+    const game = playingGame(truth, [0], [], { startedAt: null });
+    const after = applyHintReveal(game, coord(1, 3), 500, "deduced");
+    expect(after.startedAt).toBeNull();
+    expect(elapsedMs(after, 1500)).toBe(0);
+  });
+
   it("increments the rescue counter for a safe rescue reveal", () => {
     const truth = boardFromMines(3, 3, [8]);
     const game = playingGame(truth);
@@ -98,7 +106,7 @@ describe("flag and counter rules", () => {
   it("counts toggling a closed cell as valid and opening a flagged cell as wasted", () => {
     const truth = boardFromMines(3, 3, [0]);
     const game = playingGame(truth);
-    const flagged = toggleFlag(game, coord(4, 3));
+    const flagged = toggleFlag(game, coord(4, 3), 10);
     expect(flagged.flags[4]).toBe(1);
     expect(flagged.inputs).toEqual({ total: 1, valid: 1, wasted: 0 });
     const wasted = revealTile(flagged, coord(4, 3), 10);
@@ -109,19 +117,19 @@ describe("flag and counter rules", () => {
   it("counts a flag on an open cell as wasted and ignores inputs after termination", () => {
     const truth = boardFromMines(3, 3, [0]);
     const game = playingGame(truth, [8]);
-    const wasted = toggleFlag(game, coord(8, 3));
+    const wasted = toggleFlag(game, coord(8, 3), 10);
     expect(wasted.inputs).toEqual({ total: 1, valid: 0, wasted: 1 });
     const winTruth = boardFromMines(3, 3, [8]);
     const won = revealTile(playingGame(winTruth), coord(0, 3), 5);
     expect(won.status.kind).toBe("won");
-    expect(toggleFlag(won, coord(0, 3))).toBe(won);
+    expect(toggleFlag(won, coord(0, 3), 10)).toBe(won);
   });
 
   it("allows more flags than mines because the remaining count is an estimate", () => {
     const truth = boardFromMines(3, 3, [0]);
     const game = playingGame(truth);
-    const first = toggleFlag(game, coord(1, 3));
-    const second = toggleFlag(first, coord(2, 3));
+    const first = toggleFlag(game, coord(1, 3), 10);
+    const second = toggleFlag(first, coord(2, 3), 20);
     expect(second.flags[1]).toBe(1);
     expect(second.flags[2]).toBe(1);
     expect(second.config.mines - 2).toBe(-1);
@@ -247,7 +255,7 @@ describe("automatic start transitions", () => {
     expect(current.status.kind).toBe("autoCleared");
   });
 
-  it("starts the timer only at handoff and preserves the start report", () => {
+  it("waits until the first human input to start the timer after auto handoff", () => {
     const game = createGame({ gameId: "a1", seed: 5, config: AUTO });
     const safe = firstSafeIndex(game);
     const opened = applyAutoClick(game, coord(safe, 2));
@@ -260,11 +268,18 @@ describe("automatic start transitions", () => {
       handoffSafeCandidates: 1,
       analysisComplete: true,
     };
-    const playing = beginAutoPlay(opened, report, 5000);
-    expect(playing.startedAt).toBe(5000);
+    const playing = beginAutoPlay(opened, report);
+    expect(playing.startedAt).toBeNull();
     expect(playing.autoStart).toEqual(report);
     expect(playing.baseline).not.toBeNull();
-    expect(elapsedMs(playing, 6500)).toBe(1500);
+    expect(elapsedMs(playing, 5000)).toBe(0);
+
+    const truth = playing.truth;
+    if (truth === null) throw new Error("missing prepared board");
+    const closedIndex = Array.from(playing.revealed).findIndex((value) => value === 0);
+    const playerMove = toggleFlag(playing, coord(closedIndex, truth.grid.width), 5000);
+    expect(playerMove.startedAt).toBe(5000);
+    expect(elapsedMs(playerMove, 6500)).toBe(1500);
   });
 });
 

@@ -29,7 +29,9 @@ assist ----> app/controller ----> adapters/worker, storage
 
 `Game.status` is a discriminated union: `awaitingFirstReveal`, `preparingAutoStart`, `playing`,
 `won`, `lost`, `autoCleared`. Truth exists only after a board is fixed. Public snapshots are
-constructed from revealed tiles, flags, and total mine count.
+constructed from revealed tiles, flags, and total mine count. `startedAt` remains null through
+automatic preparation and handoff; the first human board input starts the monotonic timer.
+Automated reveals and hints do not start it.
 
 The shared `revealCells` engine is iterative, marks visited tiles, never opens or passes through
 flags, and is used by player reveals, chords, auto-start, hints, and analysis.
