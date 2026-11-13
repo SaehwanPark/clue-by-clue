@@ -8,3 +8,7 @@ semantic versioning for rules, metrics, generator, and solver contracts.
 ### Added
 
 - Initial repository guidance, canonical documents, and delivery workflow.
+- Deterministic versioned board generation, iterative reveal/expansion, flags, chords, timers,
+  counters, and a keyboard/touch-capable playable board.
+- Contract tests for RNG goldens, board generation, expansion, chord loss priority, and public
+  projections.
