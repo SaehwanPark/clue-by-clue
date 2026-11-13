@@ -75,15 +75,9 @@ button {
 
 .layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 290px;
+  grid-template-columns: minmax(0, 1fr);
   gap: 18px;
   align-items: start;
-}
-
-@media (max-width: 880px) {
-  .layout {
-    grid-template-columns: 1fr;
-  }
 }
 
 .panel {
@@ -261,6 +255,12 @@ button {
 .side {
   display: grid;
   gap: 14px;
+}
+
+@media (min-width: 700px) {
+  .side {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .section {

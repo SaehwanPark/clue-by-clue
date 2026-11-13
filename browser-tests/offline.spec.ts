@@ -21,6 +21,24 @@ test("offline artifact runs auto-start and Worker-backed hints without leaking t
   const report = page.locator("#auto-start-report");
   await expect(report).toContainText("자동 시작:", { timeout: 30_000 });
   await expect(page.locator("#hint-button")).toBeEnabled();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const gameBounds = await page.locator(".board-panel").evaluate((element) => {
+    const bounds = element.getBoundingClientRect();
+    return { width: bounds.width, bottom: bounds.bottom };
+  });
+  const settingsTop = await page.locator('[aria-label="새 판 설정"]').evaluate(
+    (element) => element.getBoundingClientRect().top,
+  );
+  const instructionsTop = await page.locator('[aria-label="힌트와 조작"]').evaluate(
+    (element) => element.getBoundingClientRect().top,
+  );
+  const cellWidth = await page.locator(".cell").first().evaluate(
+    (element) => element.getBoundingClientRect().width,
+  );
+  expect(gameBounds.width).toBeGreaterThan(900);
+  expect(settingsTop).toBeGreaterThanOrEqual(gameBounds.bottom);
+  expect(instructionsTop).toBeGreaterThanOrEqual(gameBounds.bottom);
+  expect(cellWidth).toBeGreaterThan(28);
   await expect(page.locator("#difficulty")).toHaveValue("expert");
   await expect(page.locator("#target-safe-count")).toHaveValue("10");
   await expect(page.locator("#click-limit")).toHaveValue("20");

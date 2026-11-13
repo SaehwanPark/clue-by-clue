@@ -11,8 +11,9 @@ semantic versioning for rules, metrics, generator, and solver contracts.
 - Timer starts on the first human board input, not during automatic start or a pre-move hint; wins
   without a timed human move are not ranked as zero-second scores.
 - Default settings now select expert difficulty with safe-target K 10 and auto-click limit A 20.
-- Responsive board-cell scaling to reduce horizontal scrolling, plus a device-local top-20
-  victory list with board and assistance details and a memory-only fallback when storage is blocked.
+- Responsive board-cell scaling to reduce horizontal scrolling and moving settings/instructions below
+  the board so the game can use the available width; plus a device-local top-20 victory list with
+  board and assistance details and a memory-only fallback when storage is blocked.
 - Deterministic versioned board generation, iterative reveal/expansion, flags, chords, timers,
   counters, and a keyboard/touch-capable playable board.
 - Contract tests for RNG goldens, board generation, expansion, chord loss priority, and public
