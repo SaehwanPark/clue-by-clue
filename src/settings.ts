@@ -33,7 +33,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   customWidth: 16,
   customHeight: 16,
   customMines: 40,
-  autoStartEnabled: false,
+  autoStartEnabled: true,
   targetSafeCount: 2,
   clickLimit: 5,
 };
@@ -54,11 +54,13 @@ export function validateSettings(settings: UserSettings): SettingsValidation {
       message: `지뢰 수는 1 이상 ${board.width * board.height - 1} 이하여야 합니다.`,
     };
   }
-  if (!Number.isInteger(settings.targetSafeCount) || settings.targetSafeCount < 1 || settings.targetSafeCount > 20) {
-    return { ok: false, message: "목표 확정 안전 칸 수 K는 1–20의 정수여야 합니다." };
-  }
-  if (!Number.isInteger(settings.clickLimit) || settings.clickLimit < 1 || settings.clickLimit > 20) {
-    return { ok: false, message: "자동 클릭 상한 A는 1–20의 정수여야 합니다." };
+  if (settings.autoStartEnabled) {
+    if (!Number.isInteger(settings.targetSafeCount) || settings.targetSafeCount < 1 || settings.targetSafeCount > 20) {
+      return { ok: false, message: "목표 확정 안전 칸 수 K는 1–20의 정수여야 합니다." };
+    }
+    if (!Number.isInteger(settings.clickLimit) || settings.clickLimit < 1 || settings.clickLimit > 20) {
+      return { ok: false, message: "자동 클릭 상한 A는 1–20의 정수여야 합니다." };
+    }
   }
   const config: GameConfig = settings.autoStartEnabled
     ? {
@@ -107,6 +109,9 @@ export function validateDimensions(width: number, height: number): string | null
 }
 
 export function describeConfig(config: GameConfig): string {
-  const start = config.startMode === "auto" ? "자동 시작" : "클래식";
+  const start =
+    config.startMode === "auto"
+      ? `자동 시작 · K ${config.autoStart.targetSafeCount} / A ${config.autoStart.clickLimit}`
+      : "클래식";
   return `${config.width}×${config.height} / 지뢰 ${config.mines} · ${start}`;
 }

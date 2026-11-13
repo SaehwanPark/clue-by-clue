@@ -49,11 +49,20 @@ describe("board settings validation", () => {
     expect(validateSettings({ ...BASE, customWidth: 5, customHeight: 5, customMines: 24 }).ok).toBe(true);
   });
 
-  it("rejects auto-start tuning outside 1..20", () => {
-    expect(validateSettings({ ...BASE, targetSafeCount: 0 }).ok).toBe(false);
-    expect(validateSettings({ ...BASE, targetSafeCount: 21 }).ok).toBe(false);
-    expect(validateSettings({ ...BASE, clickLimit: 0 }).ok).toBe(false);
-    expect(validateSettings({ ...BASE, clickLimit: 21 }).ok).toBe(false);
+  it("rejects auto-start tuning outside 1..20 only when auto start is enabled", () => {
+    const auto = { ...BASE, autoStartEnabled: true };
+    expect(validateSettings({ ...auto, targetSafeCount: 0 }).ok).toBe(false);
+    expect(validateSettings({ ...auto, targetSafeCount: 21 }).ok).toBe(false);
+    expect(validateSettings({ ...auto, clickLimit: 0 }).ok).toBe(false);
+    expect(validateSettings({ ...auto, clickLimit: 21 }).ok).toBe(false);
+    const classic = validateSettings({
+      ...BASE,
+      autoStartEnabled: false,
+      targetSafeCount: 0,
+      clickLimit: 0,
+    });
+    expect(classic.ok).toBe(true);
+    if (classic.ok) expect(classic.config.startMode).toBe("classic");
   });
 
   it("keeps the current board descriptor independent from preset changes", () => {

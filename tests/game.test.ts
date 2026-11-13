@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   applyAutoClick,
+  applyHintReveal,
   beginAutoPlay,
   chordTile,
   createGame,
@@ -53,6 +54,43 @@ describe("classic game transitions", () => {
       expect(after.status.kind === "lost").toBe(false);
       expect(after.truth?.mines[40]).toBe(0);
     }
+  });
+});
+
+describe("hint reveal transitions", () => {
+  it("lets a zero hint cascade and increments the deduced counter once", () => {
+    const truth = boardFromMines(3, 3, [8]);
+    const game = playingGame(truth);
+    const after = applyHintReveal(game, coord(0, 3), 500, "deduced");
+    expect(after.status.kind).toBe("won");
+    expect(after.hints).toEqual({ deduced: 1, rescue: 0 });
+    expect(after.revealed.reduce((total, value) => total + value, 0)).toBe(8);
+    expect(after.endedAt).toBe(500);
+  });
+
+  it("refuses to open a mine or an already open hint target", () => {
+    const truth = boardFromMines(3, 3, [8]);
+    const game = playingGame(truth, [0]);
+    expect(applyHintReveal(game, { row: 2, col: 2 }, 10, "deduced")).toBe(game);
+    expect(applyHintReveal(game, coord(0, 3), 10, "deduced")).toBe(game);
+  });
+
+  it("preserves already-counted inputs when a hint reveal is applied", () => {
+    const truth = boardFromMines(3, 3, [8]);
+    const game = playingGame(truth, [0], [], {
+      inputs: { total: 3, valid: 1, wasted: 2 },
+    });
+    const after = applyHintReveal(game, { row: 1, col: 1 }, 10, "deduced");
+    expect(after.inputs).toEqual({ total: 3, valid: 1, wasted: 2 });
+    expect(after.hints).toEqual({ deduced: 1, rescue: 0 });
+  });
+
+  it("increments the rescue counter for a safe rescue reveal", () => {
+    const truth = boardFromMines(3, 3, [8]);
+    const game = playingGame(truth);
+    const after = applyHintReveal(game, coord(1, 3), 10, "rescue");
+    expect(after.hints).toEqual({ deduced: 0, rescue: 1 });
+    expect(after.revealed[1]).toBe(1);
   });
 });
 

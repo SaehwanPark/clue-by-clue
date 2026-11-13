@@ -17,5 +17,5 @@
     "types": ["node", "vitest/globals"],
     "noEmit": true
   },
-  "include": ["src", "tests", "scripts", "playwright.config.ts"]
+  "include": ["src", "tests", "scripts", "browser-tests", "playwright.config.ts"]
 }
