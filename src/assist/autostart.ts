@@ -22,7 +22,6 @@ export interface AutoStartDeps {
     snapshot: PlayerSnapshot,
     identity: AutoStartIdentity,
   ) => Promise<SolveResult>;
-  readonly now: () => number;
   readonly isCancelled?: () => boolean;
   readonly onProgress?: (game: Game) => void;
 }
@@ -93,7 +92,7 @@ export async function runAutoStart(game: Game, deps: AutoStartDeps): Promise<Aut
       });
     } catch {
       if (deps.isCancelled?.() === true) return { game: current, report: null, error: null };
-      return handoffUnavailable(current, clicks, settings, "자동 시작 분석을 완료하지 못했습니다.", deps.now());
+      return handoffUnavailable(current, clicks, settings, "자동 시작 분석을 완료하지 못했습니다.");
     }
     if (deps.isCancelled?.() === true) return { game: current, report: null, error: null };
     if (solve.outcome === "inconsistent") {
@@ -122,7 +121,7 @@ export async function runAutoStart(game: Game, deps: AutoStartDeps): Promise<Aut
         handoffSafeCandidates: proven.length,
         analysisComplete,
       };
-      return { game: beginAutoPlay(current, report, deps.now()), report, error: null };
+      return { game: beginAutoPlay(current, report), report, error: null };
     }
 
     if (clicks.length >= settings.clickLimit) {
@@ -139,7 +138,7 @@ export async function runAutoStart(game: Game, deps: AutoStartDeps): Promise<Aut
         handoffSafeCandidates: proven.length,
         analysisComplete,
       };
-      return { game: beginAutoPlay(current, report, deps.now()), report, error: null };
+      return { game: beginAutoPlay(current, report), report, error: null };
     }
   }
 }
@@ -176,7 +175,6 @@ function handoffUnavailable(
   clicks: readonly Coord[],
   settings: { readonly targetSafeCount: number; readonly clickLimit: number },
   error: string,
-  now: number,
 ): AutoStartResult {
   const report: StartReport = {
     autoClicks: clicks,
@@ -187,5 +185,5 @@ function handoffUnavailable(
     handoffSafeCandidates: null,
     analysisComplete: false,
   };
-  return { game: beginAutoPlay(game, report, now), report, error };
+  return { game: beginAutoPlay(game, report), report, error };
 }

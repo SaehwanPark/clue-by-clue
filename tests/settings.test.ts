@@ -19,6 +19,11 @@ describe("board settings validation", () => {
     expect(PRESETS.beginner).toMatchObject({ width: 9, height: 9, mines: 10 });
     expect(PRESETS.intermediate).toMatchObject({ width: 16, height: 16, mines: 40 });
     expect(PRESETS.expert).toMatchObject({ width: 30, height: 16, mines: 99 });
+    expect(DEFAULT_SETTINGS).toMatchObject({
+      difficulty: "expert",
+      targetSafeCount: 10,
+      clickLimit: 20,
+    });
   });
 
   it("accepts the minimum and maximum custom boards", () => {

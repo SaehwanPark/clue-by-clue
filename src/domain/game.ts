@@ -276,17 +276,17 @@ export function revealTile(game: Game, coord: Coord, now: number): Game {
   if (game.status.kind !== "playing" || game.truth === null) return game;
 
   const index = toIndex(game.truth.grid, coord);
-  const counted = countInput(game);
+  const counted = countInput(game, now);
   if (game.flags[index] === 1 || game.revealed[index] === 1) {
     return wasteInput(counted);
   }
   return openWithInput(counted, [index], now);
 }
 
-export function toggleFlag(game: Game, coord: Coord): Game {
+export function toggleFlag(game: Game, coord: Coord, now: number): Game {
   if (game.status.kind !== "playing" || game.truth === null) return game;
   const index = toIndex(game.truth.grid, coord);
-  const counted = countInput(game);
+  const counted = countInput(game, now);
   if (game.revealed[index] === 1) {
     return wasteInput(counted);
   }
@@ -304,7 +304,7 @@ export function chordTile(game: Game, coord: Coord, now: number): Game {
   if (game.status.kind !== "playing" || game.truth === null) return game;
   const truth = game.truth;
   const index = toIndex(truth.grid, coord);
-  const counted = countInput(game);
+  const counted = countInput(game, now);
   if (game.revealed[index] !== 1) {
     return wasteInput(counted);
   }
@@ -373,7 +373,7 @@ export function applyAutoClick(game: Game, coord: Coord): Game {
   return next;
 }
 
-export function beginAutoPlay(game: Game, report: StartReport, now: number): Game {
+export function beginAutoPlay(game: Game, report: StartReport): Game {
   if (game.status.kind !== "preparingAutoStart" || game.truth === null) {
     throw new Error("auto handoff requires a prepared auto board");
   }
@@ -381,7 +381,6 @@ export function beginAutoPlay(game: Game, report: StartReport, now: number): Gam
   return {
     ...game,
     status: { kind: "playing" },
-    startedAt: now,
     autoStart: report,
     baseline,
   };
@@ -510,9 +509,10 @@ function finishIfWon(game: Game, now: number): Game {
   return { ...game, status: { kind: "won" }, endedAt: now };
 }
 
-function countInput(game: Game): Game {
+function countInput(game: Game, now: number): Game {
   return {
     ...game,
+    startedAt: game.startedAt ?? now,
     inputs: {
       total: game.inputs.total + 1,
       valid: game.inputs.valid,

@@ -201,7 +201,6 @@ describe("automatic start", () => {
       if (truth === null) return;
       const result = await runAutoStart(game, {
         solve: () => Promise.resolve(solveResult("complete")),
-        now: () => 50,
       });
       expect(result.error).toBeNull();
       expect(result.report?.halt.kind).toBe("autoCleared");
@@ -225,7 +224,6 @@ describe("automatic start", () => {
         const safe = eligibleCandidates(snapshot).filter((index) => truth.mines[index] === 0);
         return Promise.resolve(solveResult("complete", safe.slice(0, 1)));
       },
-      now: () => 100,
     });
     expect(result.report?.halt).toMatchObject({
       kind: "targetReached",
@@ -235,7 +233,7 @@ describe("automatic start", () => {
     expect(result.game.status.kind).toBe("playing");
     expect(result.game.autoStart?.halt.kind).toBe("targetReached");
     expect(result.game.autoStart?.autoClicks).toHaveLength(1);
-    expect(result.game.startedAt).toBe(100);
+    expect(result.game.startedAt).toBeNull();
     expect(result.game.truth).toBe(game.truth);
   });
 
@@ -248,7 +246,6 @@ describe("automatic start", () => {
         const safe = eligibleCandidates(snapshot).filter((index) => truth.mines[index] === 0);
         return Promise.resolve(solveResult("incomplete", safe.slice(0, 1)));
       },
-      now: () => 100,
     });
     expect(result.report?.halt).toMatchObject({
       kind: "targetReached",
@@ -261,7 +258,6 @@ describe("automatic start", () => {
     const game = autoGame(20, 2);
     const result = await runAutoStart(game, {
       solve: () => Promise.resolve(solveResult("complete")),
-      now: () => 200,
     });
     expect(result.report?.halt).toMatchObject({
       kind: "clickLimit",
@@ -271,14 +267,13 @@ describe("automatic start", () => {
     expect(result.game.autoStart?.autoClicks).toHaveLength(2);
     expect(result.game.status.kind).toBe("playing");
     expect(result.game.truth).toBe(game.truth);
-    expect(result.game.startedAt).toBe(200);
+    expect(result.game.startedAt).toBeNull();
   });
 
   it("does not hand off when the solver reports inconsistent constraints", async () => {
     const game = autoGame(20, 2);
     const result = await runAutoStart(game, {
       solve: () => Promise.resolve(solveResult("inconsistent")),
-      now: () => 250,
     });
     expect(result.error).toMatch(/일관/);
     expect(result.report).toBeNull();
@@ -291,7 +286,6 @@ describe("automatic start", () => {
     const game = autoGame(20, 2);
     const result = await runAutoStart(game, {
       solve: () => Promise.reject(new Error("worker unavailable")),
-      now: () => 300,
     });
     expect(result.error).toMatch(/자동 시작 분석/);
     expect(result.report).toMatchObject({
@@ -301,7 +295,7 @@ describe("automatic start", () => {
     });
     expect(result.report?.autoClicks).toHaveLength(1);
     expect(result.game.status.kind).toBe("playing");
-    expect(result.game.startedAt).toBe(300);
+    expect(result.game.startedAt).toBeNull();
     expect(result.game.autoStart).toBe(result.report);
   });
 
@@ -309,7 +303,6 @@ describe("automatic start", () => {
     const game = autoGame(20, 2);
     const result = await runAutoStart(game, {
       solve: () => Promise.resolve(solveResult("complete")),
-      now: () => 1,
       isCancelled: () => true,
     });
     expect(result.game).toBe(game);
@@ -326,7 +319,6 @@ describe("automatic start", () => {
         cancelled = true;
         return Promise.resolve(solveResult("complete"));
       },
-      now: () => 1,
       isCancelled: () => cancelled,
     });
     expect(cancelled).toBe(true);
@@ -341,7 +333,6 @@ describe("automatic start", () => {
       const game = autoGame(20, 5);
       const result = await runAutoStart(game, {
         solve: () => Promise.resolve(solveResult("complete")),
-        now: () => 10,
       });
       return (result.report?.autoClicks ?? []).map((click) => `${click.row},${click.col}`);
     };
