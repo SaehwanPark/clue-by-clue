@@ -10,6 +10,24 @@ const distDir = resolve(root, "dist");
 await mkdir(buildDir, { recursive: true });
 await mkdir(distDir, { recursive: true });
 
+// Bundle the solver Worker first so its complete IIFE source can be inlined into the app.
+// A Blob-backed classic Worker keeps the distribution usable from file:// without fetches.
+const workerBuild = await build({
+  entryPoints: [resolve(root, "src/adapters/solverWorker.ts")],
+  bundle: true,
+  format: "iife",
+  platform: "browser",
+  target: ["es2022"],
+  outfile: resolve(buildDir, "solver-worker.js"),
+  write: false,
+  legalComments: "none",
+  logLevel: "silent",
+});
+const workerFile = workerBuild.outputFiles?.[0];
+if (workerFile === undefined) {
+  throw new Error("esbuild did not produce a solver Worker bundle");
+}
+
 await build({
   entryPoints: [resolve(root, "src/ui/app.ts")],
   bundle: true,
@@ -17,6 +35,9 @@ await build({
   platform: "browser",
   target: ["es2022"],
   outfile: resolve(buildDir, "app.js"),
+  define: {
+    __SOLVER_WORKER_SOURCE__: JSON.stringify(workerFile.text),
+  },
   legalComments: "none",
   logLevel: "silent",
 });

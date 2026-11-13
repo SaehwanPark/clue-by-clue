@@ -58,10 +58,12 @@ converting it into a logical dead end.
 
 ## Worker protocol
 
-Requests carry `gameId`, `boardRevision`, `requestId`, public snapshot, and budget/version. The
-main thread validates the response shape and rechecks all three identifiers plus the current
-state before applying a hint. Invalidated requests are abandoned; their RNG and hint counters are
-not consumed. Workers are recreated for isolation, and Worker failure is explicit.
+Requests carry `gameId`, `boardRevision`, `requestId`, and a public solver input with no flags,
+truth, or seed. Responses carry the three identifiers plus solver and budget version markers. The
+main thread parses responses from `unknown`, validates indexes against the board size, rechecks all
+three identifiers plus the current state before applying a hint, and terminates superseded
+requests. Invalidated requests are abandoned; their RNG and hint counters are not consumed. Workers
+are recreated per request for isolation, and Worker failure is explicit.
 
 ## Offline build
 

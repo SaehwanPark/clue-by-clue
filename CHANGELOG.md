@@ -16,3 +16,13 @@ semantic versioning for rules, metrics, generator, and solver contracts.
   components, DFS pruning, prefix/suffix global mine-count joining, and explicit budgets.
 - Independent small-board brute-force oracle, spec 4.3 cross-component regression, and partial
   result soundness tests.
+- Default-on auto start with K/A controls, uniformly sampled safe clicks outside the last reveal,
+  target-before-limit priority, explicit `analysisUnavailable` handoff, and no record on auto clear.
+- Deduced-first hints with rescue only after a complete proof-free solve, truth-free inference,
+  zero-chain reveals, independent hint RNG consumption, and applied-only counters.
+- Inline Blob-backed solver Worker with validated `gameId + boardRevision + requestId` protocol,
+  duplicate-request suppression, stale-result rejection, and abort/terminate handling.
+- Hint/auto-start tests for candidate adjacency, incomplete no-rescue, uneven rescue selection,
+  disconnected auto sampling, Worker failure handoff, cancellation, and protocol validation.
+- Verified a Worker-backed deduced hint from `file://` in Chromium 1248; Firefox was not available
+  in the verification environment.

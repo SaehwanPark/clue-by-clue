@@ -1,15 +1,26 @@
 import {
+  applyHintReveal,
   createGame,
   elapsedMs,
   isFinished,
   primaryAction,
   revealTile,
   toGameView,
+  toPlayerSnapshot,
   toggleFlag,
   type Game,
   type GameConfig,
+  type StartReport,
 } from "../domain/game.js";
 import type { Coord } from "../domain/grid.js";
+import { countRevealed } from "../domain/open.js";
+import { deriveStreamSeed, initialRngState, type RngState } from "../domain/rng.js";
+import { createSolverClient } from "../adapters/workerClient.js";
+import { decideHint, type HintDecision, type HintUnavailableReason } from "../assist/hint.js";
+import { eligibleCandidates } from "../assist/candidates.js";
+import { runAutoStart } from "../assist/autostart.js";
+import { solverInputFromSnapshot } from "../solver/snapshot.js";
+import type { SolveResult } from "../solver/types.js";
 import {
   DEFAULT_SETTINGS,
   PRESETS,
@@ -27,25 +38,45 @@ interface Notice {
   readonly tone: Tone;
 }
 
+interface PendingHint {
+  readonly id: string;
+  readonly controller: AbortController;
+}
+
+const SOLVER_WORKER_SOURCE =
+  typeof __SOLVER_WORKER_SOURCE__ === "string" ? __SOLVER_WORKER_SOURCE__ : "";
+
 export class MinesweeperApp {
-  private settings: UserSettings = { ...DEFAULT_SETTINGS, autoStartEnabled: false };
+  private settings: UserSettings = { ...DEFAULT_SETTINGS };
   private game: Game;
   private focusedIndex = 0;
   private flagMode = false;
   private notice: Notice | null = null;
   private timer: number | null = null;
+  private hintRngState: RngState = 0;
+  private hintRequest: PendingHint | null = null;
+  private autoRequest: AbortController | null = null;
+  private autoStartPending = false;
+  private autoStartClicks = 0;
+  private hintedIndex: number | null = null;
+  private requestSequence = 0;
+  private readonly solver = createSolverClient(SOLVER_WORKER_SOURCE);
   private readonly root: HTMLElement;
   private readonly board: HTMLElement;
   private readonly timerValue: HTMLElement;
   private readonly remainingValue: HTMLElement;
   private readonly statusValue: HTMLElement;
   private readonly statusLine: HTMLElement;
+  private readonly autoReport: HTMLElement;
   private readonly gameMeta: HTMLElement;
   private readonly result: HTMLElement;
   private readonly resultTitle: HTMLElement;
   private readonly resultStats: HTMLElement;
   private readonly hintButton: HTMLButtonElement;
   private readonly flagButton: HTMLButtonElement;
+  private readonly autoStartToggle: HTMLInputElement;
+  private readonly targetSafeInput: HTMLInputElement;
+  private readonly clickLimitInput: HTMLInputElement;
   private cellButtons: HTMLButtonElement[] = [];
 
   constructor(root: HTMLElement) {
@@ -56,18 +87,24 @@ export class MinesweeperApp {
     this.remainingValue = mustQuery(this.root, "#remaining-value");
     this.statusValue = mustQuery(this.root, "#status-value");
     this.statusLine = mustQuery(this.root, "#status-line");
+    this.autoReport = mustQuery(this.root, "#auto-start-report");
     this.gameMeta = mustQuery(this.root, "#game-meta");
     this.result = mustQuery(this.root, "#result");
     this.resultTitle = mustQuery(this.root, "#result-title");
     this.resultStats = mustQuery(this.root, "#result-stats");
     this.hintButton = mustQuery(this.root, "#hint-button");
     this.flagButton = mustQuery(this.root, "#flag-button");
+    this.autoStartToggle = mustQuery(this.root, "#auto-start-enabled");
+    this.targetSafeInput = mustQuery(this.root, "#target-safe-count");
+    this.clickLimitInput = mustQuery(this.root, "#click-limit");
 
+    this.syncSettingsForm();
     this.game = this.makeGame(this.defaultConfig());
     this.bindControls();
     this.buildBoard();
     this.render();
     this.startTimer();
+    this.beginAutoStart();
   }
 
   private defaultConfig(): GameConfig {
@@ -79,11 +116,19 @@ export class MinesweeperApp {
   }
 
   private makeGame(config: GameConfig): Game {
+    const seed = createSeed();
+    this.hintRngState = initialRngState(deriveStreamSeed(seed, "hint"));
     return createGame({
       gameId: createGameId(),
-      seed: createSeed(),
+      seed,
       config,
     });
+  }
+
+  private syncSettingsForm(): void {
+    this.autoStartToggle.checked = this.settings.autoStartEnabled;
+    this.targetSafeInput.value = String(this.settings.targetSafeCount);
+    this.clickLimitInput.value = String(this.settings.clickLimit);
   }
 
   private bindControls(): void {
@@ -109,7 +154,7 @@ export class MinesweeperApp {
       this.setNotice("설정 변경은 다음 판부터 적용됩니다.", "neutral");
     });
     for (const input of this.root.querySelectorAll<HTMLInputElement>(
-      "#custom-width, #custom-height, #custom-mines",
+      "#custom-width, #custom-height, #custom-mines, #auto-start-enabled, #target-safe-count, #click-limit",
     )) {
       input.addEventListener("change", () => {
         this.setNotice("설정 변경은 다음 판부터 적용됩니다.", "neutral");
@@ -139,34 +184,38 @@ export class MinesweeperApp {
       }
     });
     this.hintButton.addEventListener("click", () => {
-      this.setNotice("힌트 엔진은 다음 타깃에서 연결됩니다.", "neutral");
+      void this.handleHint();
     });
   }
 
   private startNewGameFromControls(): void {
     const difficulty = mustQuery<HTMLSelectElement>(this.root, "#difficulty").value as Difficulty;
-    const customWidth = readInteger(this.root, "#custom-width");
-    const customHeight = readInteger(this.root, "#custom-height");
-    const customMines = readInteger(this.root, "#custom-mines");
     const candidate: UserSettings = {
       ...this.settings,
       difficulty,
-      customWidth,
-      customHeight,
-      customMines,
-      autoStartEnabled: false,
+      customWidth: readInteger(this.root, "#custom-width"),
+      customHeight: readInteger(this.root, "#custom-height"),
+      customMines: readInteger(this.root, "#custom-mines"),
+      autoStartEnabled: this.autoStartToggle.checked,
+      targetSafeCount: readInteger(this.root, "#target-safe-count"),
+      clickLimit: readInteger(this.root, "#click-limit"),
     };
     const validation = validateSettings(candidate);
     if (!validation.ok) {
       this.setNotice(validation.message, "error");
       return;
     }
+    this.cancelAutoStart();
+    this.cancelHintRequest();
     this.settings = validation.settings;
     this.game = this.makeGame(validation.config);
     this.focusedIndex = 0;
     this.notice = null;
+    this.autoStartClicks = 0;
+    this.hintedIndex = null;
     this.buildBoard();
     this.render();
+    this.beginAutoStart();
   }
 
   private syncCustomVisibility(difficulty: Difficulty): void {
@@ -209,6 +258,7 @@ export class MinesweeperApp {
   private updateBoard(): void {
     const view = toGameView(this.game);
     const ended = isFinished(this.game);
+    const preparing = this.game.status.kind === "preparingAutoStart";
     const exploded =
       this.game.status.kind === "lost" ? new Set(this.game.status.exploded) : new Set<number>();
     const mineSet = new Set(view.endedMines);
@@ -249,41 +299,67 @@ export class MinesweeperApp {
         text = "";
         label += ", 닫힌 칸";
       }
+      if (this.hintedIndex === cell.index) className += " hinted";
       button.className = className;
       button.textContent = text;
       button.setAttribute("aria-label", label);
-      button.setAttribute("aria-disabled", String(ended));
+      button.setAttribute("aria-disabled", String(ended || preparing));
       button.tabIndex = cell.index === this.focusedIndex ? 0 : -1;
     }
   }
 
   private handlePrimary(index: number): void {
-    if (isFinished(this.game)) return;
-    const coord = this.coordFromIndex(index);
-    if (this.game.status.kind === "awaitingFirstReveal") {
-      const next = revealTile(this.game, coord, monotonicNow());
-      this.applyGame(next);
+    if (this.game.status.kind === "preparingAutoStart") {
+      this.setNotice("자동 시작을 준비하는 중입니다. 잠시 기다려 주세요.", "neutral");
       return;
     }
-    if (this.flagMode) {
-      this.applyGame(toggleFlag(this.game, coord));
+    if (isFinished(this.game)) return;
+    if (this.game.status.kind === "awaitingFirstReveal") {
+      const before = this.game;
+      const next = revealTile(before, this.coordFromIndex(index), monotonicNow());
+      this.commitBoardInput(before, next, "첫 공개는 지정된 칸에서만 가능합니다.");
       return;
     }
     const before = this.game;
-    const next = primaryAction(this.game, coord, monotonicNow());
-    this.applyGame(next);
-    if (next === before) {
-      this.setNotice("열린 칸이거나 깃발이라 이 입력은 낭비로 기록됩니다.", "warning");
-    }
+    const coord = this.coordFromIndex(index);
+    const next = this.flagMode
+      ? toggleFlag(before, coord)
+      : primaryAction(before, coord, monotonicNow());
+    this.commitBoardInput(
+      before,
+      next,
+      this.flagMode
+        ? "열린 칸에는 깃발을 놓을 수 없습니다."
+        : "열린 칸이거나 깃발이라 이 입력은 낭비로 기록됩니다.",
+    );
   }
 
   private handleFlag(index: number): void {
+    if (this.game.status.kind === "preparingAutoStart") {
+      this.setNotice("자동 시작을 준비하는 중입니다. 잠시 기다려 주세요.", "neutral");
+      return;
+    }
     if (isFinished(this.game)) return;
     if (this.game.status.kind !== "playing") {
       this.setNotice("클래식 첫 공개 전에는 깃발을 사용할 수 없습니다.", "warning");
       return;
     }
-    this.applyGame(toggleFlag(this.game, this.coordFromIndex(index)));
+    const before = this.game;
+    const next = toggleFlag(before, this.coordFromIndex(index));
+    this.commitBoardInput(before, next, "열린 칸에는 깃발을 놓을 수 없습니다.");
+  }
+
+  private commitBoardInput(before: Game, next: Game, wasteMessage: string): void {
+    const changed =
+      next.revision !== before.revision || next.status.kind !== before.status.kind;
+    if (changed) {
+      this.cancelHintRequest();
+      this.hintedIndex = null;
+    }
+    this.applyGame(next);
+    if (!changed) {
+      this.setNotice(wasteMessage, "warning");
+    }
   }
 
   private applyGame(next: Game): void {
@@ -374,26 +450,52 @@ export class MinesweeperApp {
     this.timerValue.textContent = formatElapsed(elapsedMs(this.game, monotonicNow()));
     const flagCount = this.game.flags.reduce((total, value) => total + value, 0);
     this.remainingValue.textContent = String(config.mines - flagCount);
-    this.statusValue.textContent = statusLabel(this.game);
-    this.hintButton.disabled = true;
-    this.hintButton.title = "힌트 엔진은 다음 타깃에서 연결됩니다.";
+    this.statusValue.textContent = this.autoStartPending ? "자동 시작 준비" : statusLabel(this.game);
+    const hintPending = this.hintRequest !== null;
+    this.hintButton.disabled = this.game.status.kind !== "playing" || hintPending;
+    this.hintButton.textContent = hintPending ? "힌트 계산 중…" : "힌트";
+    this.hintButton.title = hintPending
+      ? "현재 판의 힌트를 계산하고 있습니다."
+      : this.game.status.kind !== "playing"
+        ? "진행 중인 판에서만 힌트를 사용할 수 있습니다."
+        : this.solver.sourceAvailable
+          ? "공개 정보로 확정 안전 칸을 찾습니다."
+          : "이 브라우저에서는 Worker 힌트를 사용할 수 없습니다.";
     this.renderNotice();
+    this.renderAutoStartReport();
     this.renderResult();
   }
 
   private renderNotice(): void {
-    if (this.notice === null) {
-      this.statusLine.dataset.tone = "neutral";
-      this.statusLine.textContent = guidanceFor(this.game);
-      return;
-    }
-    this.statusLine.dataset.tone = this.notice.tone;
-    this.statusLine.textContent = this.notice.text;
+    const text = this.notice?.text ?? guidanceFor(this.game);
+    const tone = this.notice?.tone ?? "neutral";
+    if (this.statusLine.dataset.tone !== tone) this.statusLine.dataset.tone = tone;
+    if (this.statusLine.textContent !== text) this.statusLine.textContent = text;
   }
 
   private setNotice(text: string, tone: Tone): void {
     this.notice = { text, tone };
     this.renderNotice();
+  }
+
+  private renderAutoStartReport(): void {
+    if (this.autoStartPending) {
+      this.autoReport.hidden = false;
+      this.autoReport.dataset.tone = "neutral";
+      const text = `자동 시작 분석 중 · 자동 클릭 ${this.autoStartClicks}회 · 열린 칸 ${countRevealed(this.game.revealed)}`;
+      if (this.autoReport.textContent !== text) this.autoReport.textContent = text;
+      return;
+    }
+    const report = this.game.autoStart;
+    if (report === null) {
+      this.autoReport.hidden = true;
+      if (this.autoReport.textContent !== "") this.autoReport.textContent = "";
+      return;
+    }
+    this.autoReport.hidden = false;
+    this.autoReport.dataset.tone = report.halt.kind === "analysisUnavailable" ? "warning" : "neutral";
+    const text = describeStartReport(report);
+    if (this.autoReport.textContent !== text) this.autoReport.textContent = text;
   }
 
   private renderResult(): void {
@@ -409,12 +511,22 @@ export class MinesweeperApp {
     } else {
       this.resultTitle.textContent = "자동 완주";
     }
-    const items: Array<[string, string]> = [
-      ["시간", formatElapsed(elapsedMs(this.game, monotonicNow()))],
-      ["입력", `${this.game.inputs.total} (유효 ${this.game.inputs.valid} / 낭비 ${this.game.inputs.wasted})`],
-      ["힌트", `추론 ${this.game.hints.deduced} / 구제 ${this.game.hints.rescue}`],
-      ["보드", `${this.game.config.width}×${this.game.config.height}, 지뢰 ${this.game.config.mines}`],
-    ];
+    const items: Array<[string, string]> = [];
+    if (this.game.status.kind === "autoCleared") {
+      items.push(["자동 시작", "모든 안전 칸을 자동으로 열었습니다."]);
+      items.push(["기록", "저장하지 않음"]);
+    } else {
+      items.push(["시간", formatElapsed(elapsedMs(this.game, monotonicNow()))]);
+      items.push([
+        "입력",
+        `${this.game.inputs.total} (유효 ${this.game.inputs.valid} / 낭비 ${this.game.inputs.wasted})`,
+      ]);
+      items.push(["힌트", `추론 ${this.game.hints.deduced} / 구제 ${this.game.hints.rescue}`]);
+    }
+    items.push([
+      "보드",
+      `${this.game.config.width}×${this.game.config.height}, 지뢰 ${this.game.config.mines}`,
+    ]);
     this.resultStats.replaceChildren(
       ...items.map(([label, value]) => {
         const wrapper = document.createElement("div");
@@ -427,6 +539,265 @@ export class MinesweeperApp {
         return wrapper;
       }),
     );
+  }
+
+  private beginAutoStart(): void {
+    if (this.game.status.kind !== "preparingAutoStart") return;
+    const started = this.game;
+    const controller = new AbortController();
+    this.autoRequest = controller;
+    this.autoStartPending = true;
+    this.autoStartClicks = 0;
+    this.renderInfo();
+
+    void runAutoStart(started, {
+      solve: async (snapshot, identity) => {
+        const result = await this.solver.solve(
+          {
+            gameId: identity.gameId,
+            boardRevision: identity.revision,
+            requestId: this.nextRequestId("auto"),
+            input: solverInputFromSnapshot(snapshot),
+          },
+          controller.signal,
+        );
+        if (result.kind === "ok") return result.result;
+        throw new Error(
+          result.kind === "error" ? result.message : "자동 시작 분석 요청이 취소되었습니다.",
+        );
+      },
+      now: monotonicNow,
+      isCancelled: () => controller.signal.aborted || this.game.gameId !== started.gameId,
+      onProgress: (progress) => {
+        if (controller.signal.aborted || this.game.gameId !== started.gameId) return;
+        this.game = progress;
+        this.autoStartClicks += 1;
+        this.updateBoard();
+        this.renderInfo();
+      },
+    })
+      .then((result) => {
+        if (this.autoRequest !== controller || controller.signal.aborted) return;
+        this.autoRequest = null;
+        this.autoStartPending = false;
+        if (this.game.gameId !== started.gameId) return;
+        if (result.report === null) {
+          this.setNotice(
+            result.error ?? "자동 시작을 시작하지 못했습니다. 새 게임을 시작해 주세요.",
+            "error",
+          );
+          this.renderInfo();
+          return;
+        }
+        this.applyGame(result.game);
+        this.announceAutoStart(result.report, result.error);
+      })
+      .catch((error: unknown) => {
+        if (this.autoRequest !== controller) return;
+        this.autoRequest = null;
+        this.autoStartPending = false;
+        if (controller.signal.aborted) return;
+        this.setNotice(
+          error instanceof Error ? error.message : "자동 시작 중 오류가 발생했습니다.",
+          "error",
+        );
+        this.renderInfo();
+      });
+  }
+
+  private announceAutoStart(report: StartReport, error: string | null): void {
+    const clicks = report.autoClicks.length;
+    const opened = report.openedByAuto;
+    switch (report.halt.kind) {
+      case "targetReached":
+        this.setNotice(
+          `자동 시작 완료: 확정 안전 후보 ${report.halt.provenSafeCandidates}개를 확인했습니다. ` +
+            `자동 클릭 ${clicks}회 · 열린 칸 ${opened}. 이제 직접 플레이하세요.` +
+            (report.halt.analysisComplete ? "" : " (탐색 일부 완료)"),
+          "success",
+        );
+        return;
+      case "clickLimit":
+        this.setNotice(
+          `자동 클릭 상한 ${report.clickLimit}회에 도달했습니다. ` +
+            `확인된 안전 후보 ${report.halt.provenSafeCandidates}개. ` +
+            (report.halt.analysisComplete ? "탐색 완결." : "탐색 미완료로 목표 미확인.") +
+            ` 자동 클릭 ${clicks}회 · 열린 칸 ${opened}.`,
+          "warning",
+        );
+        return;
+      case "autoCleared":
+        this.setNotice(
+          `자동 시작이 모든 안전 칸을 열었습니다(자동 클릭 ${clicks}회). 승리 기록은 만들지 않습니다.`,
+          "warning",
+        );
+        return;
+      case "analysisUnavailable":
+        this.setNotice(
+          `${error ?? "자동 시작 분석을 완료하지 못했습니다."} ` +
+            `한 칸 이상 열렸으므로 현재 판을 인계합니다. 자동 클릭 ${clicks}회 · 열린 칸 ${opened}.`,
+          "warning",
+        );
+        return;
+    }
+  }
+
+  private async handleHint(): Promise<void> {
+    if (this.hintRequest !== null) return;
+    if (this.game.status.kind === "awaitingFirstReveal") {
+      this.setNotice("클래식 첫 공개 전에는 힌트를 사용할 수 없습니다.", "warning");
+      return;
+    }
+    if (this.game.status.kind !== "playing") {
+      this.setNotice("진행 중인 판에서만 힌트를 사용할 수 있습니다.", "warning");
+      return;
+    }
+    const started = this.game;
+    const snapshot = toPlayerSnapshot(started);
+    const eligible = eligibleCandidates(snapshot);
+    if (eligible.length === 0) {
+      this.showHintUnavailable("noEligibleTile");
+      return;
+    }
+
+    const controller = new AbortController();
+    const identity = this.nextRequestId("hint");
+    this.hintRequest = { id: identity, controller };
+    this.renderInfo();
+
+    let solve: SolveResult | null = null;
+    let failure: string | null = null;
+    try {
+      const result = await this.solver.solve(
+        {
+          gameId: started.gameId,
+          boardRevision: started.revision,
+          requestId: identity,
+          input: solverInputFromSnapshot(snapshot),
+        },
+        controller.signal,
+      );
+      if (result.kind === "ok") {
+        solve = result.result;
+      } else if (result.kind === "error") {
+        failure = result.message;
+      }
+    } catch (error) {
+      failure = error instanceof Error ? error.message : "힌트 분석 중 오류가 발생했습니다.";
+    }
+
+    if (this.hintRequest?.id !== identity) return;
+    this.hintRequest = null;
+    if (
+      this.game.gameId !== started.gameId ||
+      this.game.revision !== started.revision ||
+      this.game.status.kind !== "playing"
+    ) {
+      this.renderInfo();
+      return;
+    }
+    if (solve === null) {
+      this.showHintUnavailable("analysisError", failure ?? undefined);
+      return;
+    }
+
+    // Revalidate against the current game. Wasted inputs can update counters without changing
+    // the board revision, so applying to the request-start object would erase those counters.
+    const current = this.game;
+    const decision = decideHint({
+      eligible,
+      solve,
+      rngState: this.hintRngState,
+      isActuallySafe: (index) => {
+        const truth = current.truth;
+        return truth !== null && truth.mines[index] !== 1;
+      },
+    });
+    this.applyHintDecision(current, decision);
+  }
+
+  private applyHintDecision(current: Game, decision: HintDecision): void {
+    if (decision.kind === "unavailable") {
+      this.showHintUnavailable(decision.reason);
+      return;
+    }
+    if (decision.kind === "inconsistent") {
+      this.setNotice(
+        "분석 결과가 공개 숫자와 일치하지 않습니다. 보드를 변경하지 않았습니다.",
+        "error",
+      );
+      this.renderInfo();
+      return;
+    }
+
+    const beforeOpened = countRevealed(current.revealed);
+    const next = applyHintReveal(
+      current,
+      this.coordFromIndex(decision.index),
+      monotonicNow(),
+      decision.kind,
+    );
+    if (next === current) {
+      this.setNotice(
+        "힌트 공개를 취소했습니다: 내부 안전성 검사에 실패했습니다. 보드는 변경되지 않았습니다.",
+        "error",
+      );
+      this.renderInfo();
+      return;
+    }
+
+    this.hintRngState = decision.rngState;
+    this.hintedIndex = decision.index;
+    const row = Math.floor(decision.index / current.config.width) + 1;
+    const col = (decision.index % current.config.width) + 1;
+    const opened = countRevealed(next.revealed) - beforeOpened;
+    const cascade = opened > 1 ? `, 연쇄 ${opened}칸` : "";
+    this.applyGame(next);
+    const message =
+      decision.kind === "deduced"
+        ? `추론 힌트: 공개 정보로 안전을 증명한 칸을 열었습니다. (행 ${row}, 열 ${col}${cascade})`
+        : `구제 힌트: 이 주변에서 확정 안전 칸을 찾을 수 없어 안전 칸을 공개했습니다. (행 ${row}, 열 ${col}${cascade})`;
+    if (next.status.kind === "won") {
+      this.setNotice(`${message} 모든 안전 칸을 열었습니다. 승리!`, "success");
+    } else {
+      this.setNotice(message, decision.kind === "deduced" ? "success" : "warning");
+    }
+  }
+
+  private showHintUnavailable(reason: HintUnavailableReason, detail?: string): void {
+    const messages: Record<HintUnavailableReason, string> = {
+      noEligibleTile:
+        "힌트 후보가 없습니다. 열린 칸이나 깃발에 인접한 닫힌 칸이 있어야 합니다.",
+      noSafeEligibleTile:
+        "지금은 힌트로 열 수 있는 칸을 찾지 못했습니다. 보드는 변경되지 않았습니다.",
+      incomplete:
+        "탐색 한도에 도달해 안전을 확정하지 못했습니다. 구제 힌트는 사용하지 않았습니다.",
+      analysisError:
+        detail === undefined
+          ? "힌트 분석을 완료하지 못했습니다. 보드는 변경되지 않았습니다."
+          : `힌트 분석을 완료하지 못했습니다: ${detail} 보드는 변경되지 않았습니다.`,
+    };
+    this.setNotice(messages[reason], reason === "incomplete" || reason === "analysisError" ? "warning" : "neutral");
+    this.renderInfo();
+  }
+
+  private nextRequestId(kind: "hint" | "auto"): string {
+    this.requestSequence += 1;
+    return `${kind}-${this.game.gameId}-${String(this.requestSequence)}`;
+  }
+
+  private cancelHintRequest(): void {
+    if (this.hintRequest === null) return;
+    this.hintRequest.controller.abort();
+    this.hintRequest = null;
+  }
+
+  private cancelAutoStart(): void {
+    if (this.autoRequest !== null) {
+      this.autoRequest.abort();
+      this.autoRequest = null;
+    }
+    this.autoStartPending = false;
   }
 
   private coordFromIndex(index: number): Coord {
@@ -452,6 +823,9 @@ export class MinesweeperApp {
     }, 100);
     window.addEventListener("beforeunload", () => {
       if (this.timer !== null) window.clearInterval(this.timer);
+      this.cancelAutoStart();
+      this.cancelHintRequest();
+      this.solver.dispose();
     });
   }
 }
@@ -461,7 +835,7 @@ const LAYOUT = `
     <header class="hero">
       <div>
         <h1>지뢰찾기</h1>
-        <p>오프라인 단일 파일 지뢰찾기. 첫 클릭은 안전하고, 시간은 단조 시계로 측정됩니다.</p>
+        <p>오프라인 단일 파일 지뢰찾기. 자동 시작과 정확 CSP 힌트를 사용할 수 있습니다.</p>
       </div>
     </header>
     <div class="layout">
@@ -478,6 +852,7 @@ const LAYOUT = `
           <div class="metric"><span class="label">상태</span><span class="value" id="status-value">대기</span></div>
         </div>
         <p class="status-text" id="status-line" role="status" aria-live="polite"></p>
+        <p class="auto-report" id="auto-start-report" role="status" aria-live="polite" hidden></p>
         <div class="board-scroll">
           <div class="board" id="board" role="grid" aria-label="지뢰찾기 보드"></div>
         </div>
@@ -509,10 +884,18 @@ const LAYOUT = `
             </div>
             <div class="field"><label for="custom-mines">지뢰 수</label><input id="custom-mines" type="number" min="1" step="1" value="40" /></div>
           </div>
+          <div class="field checkbox-field">
+            <label><input id="auto-start-enabled" type="checkbox" checked /> 자동 시작 사용</label>
+          </div>
+          <div class="inline-fields">
+            <div class="field"><label for="target-safe-count">목표 안전 K</label><input id="target-safe-count" type="number" min="1" max="20" step="1" value="2" /></div>
+            <div class="field"><label for="click-limit">자동 클릭 상한 A</label><input id="click-limit" type="number" min="1" max="20" step="1" value="5" /></div>
+          </div>
           <p class="hint-text">설정 변경은 다음 판부터 적용됩니다. 사용자 정의는 최대 1,200칸입니다.</p>
         </section>
-        <section class="panel section" aria-label="조작 안내">
-          <h2>조작</h2>
+        <section class="panel section" aria-label="힌트와 조작">
+          <h2>힌트와 조작</h2>
+          <p class="hint-text">힌트는 열린 칸이나 깃발에 인접한 닫힌 칸 중 공개 숫자로 안전이 증명된 칸을 먼저 엽니다. 확정할 수 없을 때만 완전한 분석 뒤 실제 안전 칸을 구제로 엽니다.</p>
           <p class="hint-text">우클릭으로 깃발을 꽂고, 열린 숫자를 다시 누르면 주변을 한 번에 엽니다(코드). 잘못 꽂은 깃발로 코드를 쓰면 패배합니다.</p>
           <p class="hint-text">터치 기기에서는 ‘깃발 모드’를 켜고 칸을 눌러 깃발을 토글합니다.</p>
         </section>
@@ -537,6 +920,20 @@ function formatElapsed(ms: number): string {
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds - minutes * 60;
   return `${String(minutes).padStart(2, "0")}:${seconds.toFixed(1).padStart(4, "0")}`;
+}
+
+function describeStartReport(report: StartReport): string {
+  const clicks = `자동 클릭 ${report.autoClicks.length}회 · 열린 칸 ${report.openedByAuto}`;
+  switch (report.halt.kind) {
+    case "targetReached":
+      return `자동 시작: 목표 도달 · 확정 안전 후보 ${report.halt.provenSafeCandidates}개 · ${clicks}${report.halt.analysisComplete ? "" : " · 탐색 일부 완료"}`;
+    case "clickLimit":
+      return `자동 시작: 클릭 상한 · 확정 안전 후보 ${report.halt.provenSafeCandidates}개 · ${clicks}${report.halt.analysisComplete ? "" : " · 탐색 미완료(목표 미확인)"}`;
+    case "autoCleared":
+      return `자동 시작: 모든 안전 칸 자동 공개 · ${clicks} · 기록 없음`;
+    case "analysisUnavailable":
+      return `자동 시작: 분석 불가 · ${clicks}`;
+  }
 }
 
 function statusLabel(game: Game): string {

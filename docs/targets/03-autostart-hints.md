@@ -18,3 +18,13 @@
 - flags never reduce CSP variables or the global mine budget, and inference never queries truth.
 - Stale results consume neither hint RNG nor counters and cannot change the board.
 - At least one `file://` Chromium run computes a Worker hint successfully.
+
+## Verification
+
+- `npm run typecheck`, `npm test` (87 tests), and `npm run build` pass.
+- `dist/minesweeper.html` was opened from `file://` in headless Chromium 1248. Default auto start
+  reached a target handoff (`K 2 / A 5`, 2 auto clicks, 13 opened cells), then the hint button
+  produced a `deduced` hint through the inlined Worker. No page/console errors occurred, closed
+  cell labels contained no mine truth, and no mine classes were present during play.
+- Firefox was not installed in the verification environment; it remains for the final browser
+  matrix in target 5.

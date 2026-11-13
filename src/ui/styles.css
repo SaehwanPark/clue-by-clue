@@ -142,6 +142,12 @@ button {
   z-index: 2;
 }
 
+.cell.hinted {
+  box-shadow:
+    0 0 0 2px var(--accent-strong),
+    0 0 14px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+
 .cell.open {
   border-color: #263543;
   background: var(--open);
@@ -293,6 +299,19 @@ button {
   gap: 8px;
 }
 
+.checkbox-field label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  font-size: 0.88rem;
+}
+
+.checkbox-field input {
+  width: auto;
+  accent-color: var(--accent);
+}
+
 .hint-text,
 .status-text {
   color: var(--muted);
@@ -303,6 +322,26 @@ button {
 .status-text {
   margin: 0 0 10px;
   min-height: 1.2em;
+}
+
+.auto-report {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #121a23;
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.auto-report[data-tone="warning"] {
+  border-color: #725d31;
+  color: var(--warning);
+}
+
+.auto-report[hidden] {
+  display: none;
 }
 
 .status-text[data-tone="error"] {
