@@ -1065,7 +1065,7 @@ const LAYOUT = `
   <div class="app-shell">
     <header class="hero">
       <div>
-        <h1>지뢰찾기</h1>
+        <h1>Clue by Clue</h1>
         <p>오프라인 단일 파일 지뢰찾기. 자동 시작과 정확 CSP 힌트를 사용할 수 있습니다.</p>
       </div>
     </header>
