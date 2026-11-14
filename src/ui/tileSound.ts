@@ -1,8 +1,18 @@
-import click002 from "../assets/kenney-click-002.wav";
-import click003 from "../assets/kenney-click-003.wav";
-import click004 from "../assets/kenney-click-004.wav";
+import confirmation004 from "../assets/kenney-confirmation-004.wav";
+import explosionCrunch001 from "../assets/kenney-explosion-crunch-001.wav";
+import open001 from "../assets/kenney-open-001.wav";
+import toggle001 from "../assets/kenney-toggle-001.wav";
 
-const CLICK_SOURCES = [click002, click003, click004].map(normalizeWavDataUrl);
+export type TileSoundCue = "flag" | "reveal" | "loss" | "victory";
+
+type SoundSources = Readonly<Record<TileSoundCue, string>>;
+
+const SOUND_SOURCES: SoundSources = {
+  flag: toggle001,
+  reveal: open001,
+  loss: explosionCrunch001,
+  victory: confirmation004,
+};
 
 function normalizeWavDataUrl(source: string): string {
   // esbuild emits audio/wave, which Chromium rejects for WAV data URLs.
@@ -11,32 +21,36 @@ function normalizeWavDataUrl(source: string): string {
     : source;
 }
 
-/** Small, rotating CC0 clicks; each input restarts one short sample to avoid sound pileup. */
+function loadSound(source: string, volume: number): HTMLAudioElement {
+  const audio = new Audio(normalizeWavDataUrl(source));
+  audio.preload = "auto";
+  audio.volume = volume;
+  return audio;
+}
+
+/** A stable, action-specific sample for flags, reveals, losses, and victories. */
 export class TileSound {
-  private readonly sounds: HTMLAudioElement[];
-  private nextSound = 0;
+  private readonly sounds: Readonly<Record<TileSoundCue, HTMLAudioElement>> | null;
   private enabled = true;
 
   constructor() {
     this.sounds = typeof Audio === "undefined"
-      ? []
-      : CLICK_SOURCES.map((source) => {
-          const audio = new Audio(source);
-          audio.preload = "auto";
-          audio.volume = 0.18;
-          return audio;
-        });
+      ? null
+      : {
+          flag: loadSound(SOUND_SOURCES.flag, 0.2),
+          reveal: loadSound(SOUND_SOURCES.reveal, 0.2),
+          loss: loadSound(SOUND_SOURCES.loss, 0.32),
+          victory: loadSound(SOUND_SOURCES.victory, 0.22),
+        };
   }
 
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
   }
 
-  play(): void {
-    if (!this.enabled || this.sounds.length === 0) return;
-    const sound = this.sounds[this.nextSound];
-    if (sound === undefined) return;
-    this.nextSound = (this.nextSound + 1) % this.sounds.length;
+  play(cue: TileSoundCue): void {
+    if (!this.enabled || this.sounds === null) return;
+    const sound = this.sounds[cue];
     sound.currentTime = 0;
     void sound.play().catch(() => {
       // Playback can be disabled by browser policy or device settings; gameplay remains unaffected.

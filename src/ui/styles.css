@@ -484,6 +484,16 @@ button {
   background: rgb(0 0 0 / 65%);
 }
 
+.victory-dialog {
+  width: min(560px, calc(100vw - 24px));
+  border-color: #4fb39b;
+}
+
+.victory-message {
+  margin: 14px 0 0;
+  color: var(--accent-strong);
+}
+
 .high-score-content {
   padding: 18px;
 }

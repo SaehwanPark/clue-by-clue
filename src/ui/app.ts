@@ -48,7 +48,7 @@ import {
   type UserSettings,
 } from "../settings.js";
 import { createGameId, createSeed, monotonicNow, utcNowIso } from "../app/effects.js";
-import { TileSound } from "./tileSound.js";
+import { TileSound, type TileSoundCue } from "./tileSound.js";
 import { translate, type Language, type MessageId } from "./i18n.js";
 
 type Tone = "neutral" | "success" | "warning" | "error";
@@ -101,6 +101,9 @@ export class MinesweeperApp {
   private readonly result: HTMLElement;
   private readonly resultTitle: HTMLElement;
   private readonly resultStats: HTMLElement;
+  private readonly victoryDialog: HTMLDialogElement;
+  private readonly victoryStats: HTMLElement;
+  private shownVictoryGameId: string | null = null;
   private readonly highScoreDialog: HTMLDialogElement;
   private readonly highScoreConfigSelect: HTMLSelectElement;
   private readonly highScoreSortSelect: HTMLSelectElement;
@@ -152,6 +155,8 @@ export class MinesweeperApp {
     this.result = mustQuery(this.root, "#result");
     this.resultTitle = mustQuery(this.root, "#result-title");
     this.resultStats = mustQuery(this.root, "#result-stats");
+    this.victoryDialog = mustQuery<HTMLDialogElement>(this.root, "#victory-dialog");
+    this.victoryStats = mustQuery(this.root, "#victory-stats");
     this.hintButton = mustQuery(this.root, "#hint-button");
     this.soundButton = mustQuery(this.root, "#sound-button");
     this.languageSelect = mustQuery(this.root, "#language-select");
@@ -243,6 +248,20 @@ export class MinesweeperApp {
     });
     mustQuery<HTMLButtonElement>(this.root, "#high-scores-close").addEventListener("click", () => {
       this.highScoreDialog.close();
+    });
+    mustQuery<HTMLButtonElement>(this.root, "#victory-close").addEventListener("click", () => {
+      this.victoryDialog.close();
+    });
+    mustQuery<HTMLButtonElement>(this.root, "#victory-new-game").addEventListener("click", () => {
+      this.victoryDialog.close();
+      this.startNewGameFromControls();
+    });
+    mustQuery<HTMLButtonElement>(this.root, "#victory-high-scores").addEventListener("click", () => {
+      this.victoryDialog.close();
+      this.showHighScores();
+    });
+    this.victoryDialog.addEventListener("click", (event) => {
+      if (event.target === this.victoryDialog) this.victoryDialog.close();
     });
     this.highScoreConfigSelect.addEventListener("change", () => this.renderHighScores());
     this.highScoreSortSelect.addEventListener("change", () => this.renderHighScores());
@@ -507,7 +526,7 @@ export class MinesweeperApp {
     if (this.game.status.kind === "awaitingFirstReveal") {
       const before = this.game;
       const next = revealTile(before, this.coordFromIndex(index), monotonicNow());
-      this.commitBoardInput(before, next, this.t("notice.firstRevealOnly"));
+      this.commitBoardInput(before, next, this.t("notice.firstRevealOnly"), "reveal");
       return;
     }
     const before = this.game;
@@ -521,6 +540,7 @@ export class MinesweeperApp {
       this.flagMode
         ? this.t("notice.openFlag")
         : this.t("notice.wastedInput"),
+      this.flagMode ? "flag" : "reveal",
     );
   }
 
@@ -540,21 +560,25 @@ export class MinesweeperApp {
     }
     const before = this.game;
     const next = toggleFlag(before, this.coordFromIndex(index), monotonicNow());
-    this.commitBoardInput(before, next, this.t("notice.openFlag"));
+    this.commitBoardInput(before, next, this.t("notice.openFlag"), "flag");
   }
 
-  private commitBoardInput(before: Game, next: Game, wasteMessage: string): void {
+  private commitBoardInput(
+    before: Game,
+    next: Game,
+    wasteMessage: string,
+    actionCue: Extract<TileSoundCue, "flag" | "reveal">,
+  ): void {
     const changed =
       next.revision !== before.revision || next.status.kind !== before.status.kind;
     const cancelledHint = changed && this.hintRequest !== null;
     if (changed) {
-      this.tileSound.play();
       this.cancelHintRequest();
       this.hintedIndex = null;
       this.hintRelatedIndices = new Set();
       this.hintExplanation = null;
     }
-    this.applyGame(next);
+    this.applyGame(next, actionCue);
     if (!changed) {
       this.setNotice(wasteMessage, "warning");
     } else if (cancelledHint && this.game.status.kind === "playing") {
@@ -562,11 +586,22 @@ export class MinesweeperApp {
     }
   }
 
-  private applyGame(next: Game): void {
+  private applyGame(
+    next: Game,
+    actionCue?: Extract<TileSoundCue, "flag" | "reveal">,
+  ): void {
     const previousStatus = this.game.status.kind;
+    const previousRevision = this.game.revision;
     this.game = next;
     this.syncTimer();
-    if (previousStatus !== "won" && next.status.kind === "won") this.recordHighScore(next);
+    if (previousStatus !== "won" && next.status.kind === "won") {
+      this.tileSound.play("victory");
+      this.recordHighScore(next);
+    } else if (previousStatus !== "lost" && next.status.kind === "lost") {
+      this.tileSound.play("loss");
+    } else if (actionCue !== undefined && previousRevision !== next.revision) {
+      this.tileSound.play(actionCue);
+    }
     this.notice = null;
     this.updateBoard();
     this.renderInfo();
@@ -820,7 +855,18 @@ export class MinesweeperApp {
         mineLabel: this.game.config.mines === 1 ? "mine" : "mines",
       }),
     ]);
-    this.resultStats.replaceChildren(
+    this.renderStats(this.resultStats, items);
+    if (this.game.status.kind === "won") {
+      this.renderStats(this.victoryStats, items);
+      if (this.shownVictoryGameId !== this.game.gameId) {
+        this.shownVictoryGameId = this.game.gameId;
+        this.victoryDialog.showModal();
+      }
+    }
+  }
+
+  private renderStats(target: HTMLElement, items: readonly (readonly [string, string])[]): void {
+    target.replaceChildren(
       ...items.map(([label, value]) => {
         const wrapper = document.createElement("div");
         wrapper.className = "stat";
@@ -1257,7 +1303,6 @@ export class MinesweeperApp {
       return;
     }
 
-    this.tileSound.play();
     this.hintRngState = decision.rngState;
     this.hintedIndex = decision.index;
     if (decision.kind === "deduced") {
@@ -1276,7 +1321,7 @@ export class MinesweeperApp {
     const col = (decision.index % current.config.width) + 1;
     const opened = countRevealed(next.revealed) - beforeOpened;
     const cascade = opened > 1 ? this.t("hint.cascade", { count: opened }) : "";
-    this.applyGame(next);
+    this.applyGame(next, "reveal");
     const message = decision.kind === "deduced"
       ? this.t("hint.deduced", { row, col, cascade })
       : this.t("hint.rescue", { row, col, cascade });
@@ -1426,6 +1471,20 @@ const LAYOUT = `
             <button type="button" class="button" id="high-scores-result" data-i18n="button.highScoresView">최고 기록 보기</button>
           </div>
         </div>
+        <dialog id="victory-dialog" class="high-score-dialog victory-dialog" aria-labelledby="victory-title">
+          <div class="high-score-content">
+            <div class="dialog-heading">
+              <h2 id="victory-title" data-i18n="victory.title">🎉 축하합니다!</h2>
+              <button type="button" class="button" id="victory-close" data-i18n="button.close">닫기</button>
+            </div>
+            <p class="victory-message" data-i18n="victory.message">이번 플레이 통계입니다.</p>
+            <dl class="result-grid" id="victory-stats"></dl>
+            <div class="toolbar">
+              <button type="button" class="button primary" id="victory-new-game" data-i18n="button.newGame">새 게임</button>
+              <button type="button" class="button" id="victory-high-scores" data-i18n="button.highScoresView">최고 기록 보기</button>
+            </div>
+          </div>
+        </dialog>
       </section>
       <aside class="side">
         <section class="panel section" aria-label="새 판 설정" data-i18n-aria-label="settings.title">

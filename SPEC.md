@@ -60,14 +60,21 @@ auto-start rules:
 
 - Korean is the clean-install default; an English option updates all player-facing controls, status,
   hints, accessibility labels, and high-score views. The selected language is remembered locally.
-- Tile actions use short, quiet CC0 interface sounds embedded in the offline artifact. Sound can be
-  turned off in-game. Number tiles 1–8 have distinct colors in addition to their labels.
+- Flagging, revealing, mine-loss, and victory events each use a fixed, mood-appropriate CC0 sound
+  embedded in the offline artifact. Sound can be turned off in-game. Number tiles 1–8 have distinct
+  colors in addition to their labels.
 - A deduced hint opens a non-modal explanation below the board. It explains whether the proof came
   from a complete solve or constraint propagation, shows adjacent revealed clues, and highlights
   the selected tile and those clues without covering the board.
 - Efficiency percentages are calculated for every timed human win with available metrics using
   `3BV / inputs` (auto-start uses remaining 3BV at handoff). Input and hint counts remain visible
   beside the result so assistance context is explicit.
+
+## Victory summary (unreleased)
+
+A human win opens a congratulatory modal with the current game's elapsed time, inputs, hints, 3BV,
+efficiency when defined, mine review, and board configuration. The same results remain available in
+the page's post-game summary after the modal closes. The success sound and modal occur once per game.
 
 ### Deferred MVP items
 

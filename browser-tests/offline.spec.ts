@@ -224,7 +224,7 @@ test("persists a multi-input win with fractional elapsed time across reload", as
   await expect(page.locator("#result-stats")).not.toContainText("효율 —");
   await expect.poll(() => page.locator("#timer-value").textContent()).not.toBe("00:00.0");
 
-  await page.locator("#high-scores-button").click();
+  await page.locator("#victory-high-scores").click();
   const storageStatus = await page.locator("#high-score-storage-status").textContent();
   expect(storageStatus).toContain("보드 크기");
   await page.locator("#high-scores-close").click();
@@ -263,8 +263,10 @@ test("shows local high scores after a human victory", async ({ page }) => {
   await page.locator("#new-game").click();
   await page.locator(".cell").first().click();
   await expect(page.locator("#result-title")).toHaveText("승리");
+  await expect(page.locator("#victory-dialog")).toBeVisible();
+  await expect(page.locator("#victory-stats")).toContainText("시간");
 
-  await page.locator("#high-scores-button").click();
+  await page.locator("#victory-high-scores").click();
   await expect(page.locator("#high-scores-dialog")).toBeVisible();
   await expect(page.locator("#no-rescue-high-score-list li")).toHaveCount(1);
   await expect(page.locator("#no-rescue-high-score-list li").first()).toContainText("2×2 · 지뢰 3 · 클래식");
@@ -379,8 +381,10 @@ test("summarizes undiscovered mines and sorts high scores by 3BV and efficiency"
   await page.locator(".cell").first().click();
   await expect(page.locator("#result-title")).toHaveText("승리");
   await expect(page.locator("#result-stats")).toContainText("맞게 표시 0 · 실패 0 · 미발견 3");
+  await expect(page.locator("#victory-dialog")).toBeVisible();
+  await expect(page.locator("#victory-stats")).toContainText("100.0%");
 
-  await page.locator("#high-scores-button").click();
+  await page.locator("#victory-high-scores").click();
   const score = page.locator("#no-rescue-high-score-list li").first();
   await expect(score).toContainText("3BV 1");
   await expect(score).toContainText("효율 100.0%");
@@ -417,10 +421,14 @@ test("switches the complete UI to English and remembers the language choice", as
   await page.locator("#new-game").click();
   await page.locator(".cell").first().click();
   await expect(page.locator("#result-title")).toHaveText("Victory");
+  await expect(page.locator("#victory-dialog")).toBeVisible();
+  await expect(page.locator("#victory-title")).toHaveText("🎉 Congratulations!");
+  await expect(page.locator("#victory-stats")).toContainText("Efficiency");
+  await expect(page.locator("#victory-stats")).toContainText("100.0%");
   await expect(page.locator(".cell").first()).toHaveAttribute("aria-label", /Row 1, column 1, open/);
   await expect(page.locator("#result-stats")).toContainText("Efficiency");
   await expect(page.locator("#result-stats")).toContainText("100.0%");
-  await page.locator("#high-scores-button").click();
+  await page.locator("#victory-high-scores").click();
   await expect(page.locator("#high-scores-title")).toHaveText("High scores");
   await expect(page.locator("#high-score-sort option[value=efficiency]")).toHaveText("Efficiency (highest first)");
   await expect(page.locator("#no-rescue-high-score-list li").first()).toContainText("2×2 · 3 mines · Classic");
@@ -466,6 +474,96 @@ test("plays embedded WAV samples with a browser-supported data URL MIME type", a
     (window as Window & { __tileAudioSource?: string }).__tileAudioSource,
   );
   expect(source).toMatch(/^data:audio\/wav;base64,/);
+});
+
+test("maps tile actions and outcomes to stable, distinct sounds", async ({ page }) => {
+  await page.addInitScript(() => {
+    const seeds = [12_345, 0, 1];
+    let seedIndex = 0;
+    Object.defineProperty(window.crypto, "getRandomValues", {
+      configurable: true,
+      value(values: Uint32Array) {
+        values[0] = seeds[seedIndex] ?? 1;
+        seedIndex += 1;
+        return values;
+      },
+    });
+    const soundState = window as Window & {
+      __playedSoundSources?: string[];
+      __playbackStatuses?: string[];
+    };
+    soundState.__playedSoundSources = [];
+    soundState.__playbackStatuses = [];
+    const nativePlay = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () {
+      const sources = soundState.__playedSoundSources ?? [];
+      const statuses = soundState.__playbackStatuses ?? [];
+      soundState.__playedSoundSources = sources;
+      soundState.__playbackStatuses = statuses;
+      const index = sources.push(this.src) - 1;
+      return nativePlay.call(this).then(
+        () => { statuses[index] = "played"; },
+        (error: unknown) => {
+          statuses[index] = error instanceof Error ? error.name : String(error);
+          throw error;
+        },
+      );
+    };
+  });
+  await page.goto(pathToFileURL(resolve("dist/minesweeper.html")).href);
+  await expect(page.locator("#auto-start-report")).toContainText("자동 시작:", { timeout: 30_000 });
+  await page.locator("#difficulty").selectOption("custom");
+  await page.locator("#custom-width").fill("2");
+  await page.locator("#custom-height").fill("2");
+  await page.locator("#custom-mines").fill("2");
+  await page.locator("#auto-start-enabled").uncheck();
+
+  let revealCue: string | undefined;
+  let flagCue: string | undefined;
+  let lossCue: string | undefined;
+  let victoryCue: string | undefined;
+  for (let attempt = 0; attempt < 3 && (lossCue === undefined || victoryCue === undefined); attempt += 1) {
+    await page.locator("#new-game").click();
+    const sourceCount = await page.evaluate(() =>
+      (window as Window & { __playedSoundSources?: string[] }).__playedSoundSources?.length ?? 0,
+    );
+    await page.locator(".cell").first().click();
+    await expect(page.locator("#status-value")).toHaveText("진행 중");
+    await page.locator(".cell.closed").first().click({ button: "right" });
+    await page.locator(".cell.flagged").first().click({ button: "right" });
+    await page.locator(".cell.closed").first().click();
+    const status = await page.locator("#status-value").textContent();
+    const cues = await page.evaluate((start) =>
+      (window as Window & { __playedSoundSources?: string[] }).__playedSoundSources?.slice(start) ?? [],
+      sourceCount,
+    );
+    expect(cues).toHaveLength(4);
+    await expect.poll(() => page.evaluate((start) =>
+      (window as Window & { __playbackStatuses?: string[] }).__playbackStatuses?.slice(start).length ?? 0,
+      sourceCount,
+    )).toBe(4);
+    const playbackStatuses = await page.evaluate((start) =>
+      (window as Window & { __playbackStatuses?: string[] }).__playbackStatuses?.slice(start) ?? [],
+      sourceCount,
+    );
+    expect(playbackStatuses).toEqual(["played", "played", "played", "played"]);
+    revealCue ??= cues[0];
+    flagCue ??= cues[1];
+    expect(cues[1]).toBe(cues[2]);
+    expect(cues[0]).toBe(revealCue);
+    expect(cues[1]).toBe(flagCue);
+    if (status === "패배") lossCue ??= cues[3];
+    if (status === "승리") {
+      await expect(page.locator("#victory-dialog")).toBeVisible();
+      victoryCue ??= cues[3];
+      await page.locator("#victory-close").click();
+    }
+    expect(cues[3]).toBe(status === "패배" ? lossCue : victoryCue);
+  }
+
+  expect(lossCue).toBeDefined();
+  expect(victoryCue).toBeDefined();
+  expect(new Set([revealCue, flagCue, lossCue, victoryCue]).size).toBe(4);
 });
 
 test("explains deduced hints below the board without covering the cells", async ({ page }) => {
@@ -536,7 +634,7 @@ test("does not record a hint-only victory without a timed player move", async ({
   await expect(page.locator("#timer-value")).toHaveText("00:00.0");
   await expect(page.locator("#result-stats")).toContainText("첫 사람 보드 입력 없이 끝난 판은 저장하지 않음");
 
-  await page.locator("#high-scores-button").click();
+  await page.locator("#victory-high-scores").click();
   await expect(page.locator("#no-rescue-high-score-list li")).toContainText("이 설정에서 구제 힌트 없이 이긴 기록이 없습니다.");
   await expect(page.locator("#rescue-high-score-list li")).toContainText("이 설정에서 구제 힌트를 사용해 이긴 기록이 없습니다.");
 });
