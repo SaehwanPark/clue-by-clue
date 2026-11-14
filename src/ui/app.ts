@@ -735,8 +735,7 @@ export class MinesweeperApp {
   }
 
   private efficiencyOf(inputs: number): number | null {
-    // Applied hints disqualify a win from efficiency, matching the high-score metric contract.
-    if (inputs <= 0 || this.game.hints.deduced > 0 || this.game.hints.rescue > 0) return null;
+    if (inputs <= 0) return null;
     const numerator =
       this.game.config.startMode === "auto" ? this.startRemainingThreeBV() : this.threeBVTotal();
     return numerator === null ? null : numerator / inputs;

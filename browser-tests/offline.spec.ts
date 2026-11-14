@@ -204,6 +204,8 @@ test("persists a multi-input win with fractional elapsed time across reload", as
     }).toBe(true);
   }
   await expect(page.locator("#result-title")).toHaveText("승리");
+  await expect(page.locator("#result-stats")).toContainText("효율");
+  await expect(page.locator("#result-stats")).not.toContainText("효율 —");
   await expect.poll(() => page.locator("#timer-value").textContent()).not.toBe("00:00.0");
 
   await page.locator("#high-scores-button").click();
@@ -226,11 +228,11 @@ test("persists a multi-input win with fractional elapsed time across reload", as
   await expect(page.locator("#auto-start-report")).toContainText("자동 시작:", { timeout: 30_000 });
   await page.locator("#high-scores-button").click();
   await expect(page.locator("#high-scores-dialog")).toBeVisible();
-  await expect(
-    page.locator("#no-rescue-high-score-list li, #rescue-high-score-list li").filter({
-      hasText: "3×3 · 지뢰 1 · 클래식",
-    }),
-  ).toHaveCount(1);
+  const persistedScore = page.locator("#no-rescue-high-score-list li, #rescue-high-score-list li").filter({
+    hasText: "3×3 · 지뢰 1 · 클래식",
+  });
+  await expect(persistedScore).toHaveCount(1);
+  await expect(persistedScore).toContainText(/효율 \d+\.\d+%/);
 });
 
 test("shows local high scores after a human victory", async ({ page }) => {
@@ -270,6 +272,18 @@ test("uses the Clue by Clue title and shows 3BV for generated boards", async ({ 
   await expect(page.locator("h1")).toHaveText("Clue by Clue");
   await expect(page.locator("#auto-start-report")).toContainText("자동 시작:", { timeout: 30_000 });
   await expect(page.locator("#threebv-value")).toHaveText(/^[1-9]\d*$/);
+  const numberColors = await page.evaluate(() => {
+    const colors: string[] = [];
+    for (let number = 1; number <= 8; number += 1) {
+      const cell = document.createElement("button");
+      cell.className = `cell open n${number}`;
+      document.body.append(cell);
+      colors.push(getComputedStyle(cell).color);
+      cell.remove();
+    }
+    return colors;
+  });
+  expect(new Set(numberColors).size).toBe(8);
 
   await page.locator("#difficulty").selectOption("custom");
   await page.locator("#custom-width").fill("3");
