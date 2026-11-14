@@ -54,6 +54,8 @@ interface PendingHint {
 
 const SOLVER_WORKER_SOURCE =
   typeof __SOLVER_WORKER_SOURCE__ === "string" ? __SOLVER_WORKER_SOURCE__ : "";
+const MAX_CELL_SIZE = 30;
+const MIN_CELL_SIZE = 24;
 
 export class MinesweeperApp {
   private settings: UserSettings = { ...DEFAULT_SETTINGS };
@@ -180,9 +182,8 @@ export class MinesweeperApp {
     });
     this.highScoreConfigSelect.addEventListener("change", () => this.renderHighScores());
     this.flagButton.addEventListener("click", () => {
-      this.flagMode = !this.flagMode;
-      this.flagButton.setAttribute("aria-pressed", String(this.flagMode));
-      this.flagButton.textContent = this.flagMode ? "깃발 모드: 켬" : "깃발 모드: 끔";
+      if (this.game.status.kind !== "playing") return;
+      this.setFlagMode(!this.flagMode);
       this.setNotice(
         this.flagMode ? "터치/클릭이 깃발을 토글합니다." : "터치/클릭이 칸을 엽니다.",
         "neutral",
@@ -255,6 +256,7 @@ export class MinesweeperApp {
     this.notice = null;
     this.autoStartClicks = 0;
     this.hintedIndex = null;
+    this.setFlagMode(false);
     this.buildBoard();
     this.render();
     this.beginAutoStart();
@@ -304,18 +306,20 @@ export class MinesweeperApp {
     if (available <= 0) return;
 
     let gap = 3;
-    let cell = Math.min(30, (available - (columns - 1) * gap) / columns);
-    if (cell < 24) {
+    let cell = (available - (columns - 1) * gap) / columns;
+    if (cell < MIN_CELL_SIZE) {
       gap = 2;
-      cell = Math.min(30, (available - (columns - 1) * gap) / columns);
+      cell = (available - (columns - 1) * gap) / columns;
     }
-    if (cell < 18) {
+    if (cell < MIN_CELL_SIZE) {
       gap = 1;
-      cell = Math.min(30, (available - (columns - 1) * gap) / columns);
+      cell = (available - (columns - 1) * gap) / columns;
     }
+    // Never shrink below a readable touch target. The board region scrolls instead.
+    cell = Math.max(MIN_CELL_SIZE, Math.min(MAX_CELL_SIZE, cell));
     this.board.style.setProperty("--cell", `${cell}px`);
     this.board.style.setProperty("--cell-gap", `${gap}px`);
-    this.board.style.setProperty("--cell-font", `${Math.max(6, cell * 0.55)}px`);
+    this.board.style.setProperty("--cell-font", `${Math.max(11, cell * 0.55)}px`);
   }
 
   private updateBoard(): void {
@@ -519,9 +523,15 @@ export class MinesweeperApp {
     const flagCount = this.game.flags.reduce((total, value) => total + value, 0);
     this.remainingValue.textContent = String(config.mines - flagCount);
     this.statusValue.textContent = this.autoStartPending ? "자동 시작 준비" : statusLabel(this.game);
+    const playing = this.game.status.kind === "playing";
     const hintPending = this.hintRequest !== null;
-    this.hintButton.disabled = this.game.status.kind !== "playing" || hintPending;
+    this.hintButton.disabled = !playing || hintPending;
     this.hintButton.textContent = hintPending ? "힌트 계산 중…" : "힌트";
+    if (!playing && this.flagMode) this.setFlagMode(false);
+    this.flagButton.disabled = !playing;
+    this.flagButton.title = playing
+      ? "보드 입력이 깃발을 토글하도록 전환합니다."
+      : "진행 중인 판에서만 깃발 모드를 사용할 수 있습니다.";
     this.hintButton.title = hintPending
       ? "현재 판의 힌트를 계산하고 있습니다."
       : this.game.status.kind !== "playing"
@@ -544,6 +554,12 @@ export class MinesweeperApp {
   private setNotice(text: string, tone: Tone): void {
     this.notice = { text, tone };
     this.renderNotice();
+  }
+
+  private setFlagMode(enabled: boolean): void {
+    this.flagMode = enabled;
+    this.flagButton.setAttribute("aria-pressed", String(enabled));
+    this.flagButton.textContent = enabled ? "깃발 모드: 켬" : "깃발 모드: 끔";
   }
 
   private renderAutoStartReport(): void {
@@ -1204,7 +1220,7 @@ function statusLabel(game: Game): string {
 function guidanceFor(game: Game): string {
   switch (game.status.kind) {
     case "awaitingFirstReveal":
-      return "클래식 모드입니다. 아무 닫힌 칸이나 열면 그 칸이 안전한 보드가 생성됩니다.";
+      return "클래식 모드입니다. 아무 닫힌 칸이나 열면 그 칸이 안전한 보드가 생성됩니다. 첫 공개 전에는 깃발 모드와 힌트를 사용할 수 없습니다.";
     case "preparingAutoStart":
       return "고정된 보드에서 자동 공개를 준비하고 있습니다.";
     case "playing":
