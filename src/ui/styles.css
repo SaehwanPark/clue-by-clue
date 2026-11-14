@@ -98,6 +98,42 @@ button {
   padding: 2px;
 }
 
+.board-stage {
+  position: relative;
+  width: max-content;
+}
+
+.board-pause {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-content: center;
+  gap: 6px;
+  padding: 18px;
+  text-align: center;
+  background:
+    repeating-linear-gradient(135deg, rgb(13 19 26 / 97%) 0 12px, rgb(24 33 44 / 97%) 12px 24px);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--text);
+}
+
+.board-pause strong {
+  font-size: 1.1rem;
+}
+
+.board-pause span {
+  max-width: 34ch;
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.board-pause[hidden] {
+  display: none;
+}
+
 .board {
   display: grid;
   grid-template-columns: repeat(var(--cols, 9), var(--cell));
@@ -167,6 +203,22 @@ button {
 
 .cell.lost {
   opacity: 0.92;
+}
+
+.cell.mine-correct {
+  background: #1f3d32;
+  border-color: #61d2b4;
+  color: var(--accent-strong);
+}
+
+.cell.undiscovered {
+  opacity: 0.72;
+}
+
+.cell.wrong-flag {
+  background: #3d2529;
+  border-color: #b25b64;
+  color: var(--danger);
 }
 
 .n1 { color: #8bb8ff; }

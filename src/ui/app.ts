@@ -3,13 +3,17 @@ import {
   createGame,
   elapsedMs,
   isFinished,
+  isPaused,
+  pauseGame,
   primaryAction,
+  resumeGame,
   revealTile,
   toGameView,
   toPlayerSnapshot,
   toggleFlag,
   type Game,
   type GameConfig,
+  type MineReviewKind,
   type StartReport,
 } from "../domain/game.js";
 import type { Coord } from "../domain/grid.js";
@@ -21,10 +25,14 @@ import {
   loadHighScores,
   rankHighScores,
   saveHighScores,
+  scoreEfficiency,
+  sortHighScores,
   type HighScore,
   type HighScoreBoardConfig,
+  type HighScoreSort,
   type HighScoreStorage,
 } from "../adapters/highScores.js";
+import { remainingThreeBV, totalThreeBV } from "../metrics/threeBV.js";
 import { decideHint, type HintDecision, type HintUnavailableReason } from "../assist/hint.js";
 import { eligibleCandidates } from "../assist/candidates.js";
 import { runAutoStart } from "../assist/autostart.js";
@@ -77,6 +85,7 @@ export class MinesweeperApp {
   private readonly boardScroll: HTMLElement;
   private readonly timerValue: HTMLElement;
   private readonly remainingValue: HTMLElement;
+  private readonly threeBVValue: HTMLElement;
   private readonly statusValue: HTMLElement;
   private readonly statusLine: HTMLElement;
   private readonly autoReport: HTMLElement;
@@ -86,6 +95,7 @@ export class MinesweeperApp {
   private readonly resultStats: HTMLElement;
   private readonly highScoreDialog: HTMLDialogElement;
   private readonly highScoreConfigSelect: HTMLSelectElement;
+  private readonly highScoreSortSelect: HTMLSelectElement;
   private readonly noRescueHighScoreList: HTMLOListElement;
   private readonly rescueHighScoreList: HTMLOListElement;
   private readonly highScoreStorageStatus: HTMLElement;
@@ -95,6 +105,8 @@ export class MinesweeperApp {
   private readonly boardResizeObserver: ResizeObserver;
   private readonly hintButton: HTMLButtonElement;
   private readonly flagButton: HTMLButtonElement;
+  private readonly pauseButton: HTMLButtonElement;
+  private readonly pauseOverlay: HTMLElement;
   private readonly autoStartToggle: HTMLInputElement;
   private readonly targetSafeInput: HTMLInputElement;
   private readonly clickLimitInput: HTMLInputElement;
@@ -112,11 +124,13 @@ export class MinesweeperApp {
     this.highScoreStorageAvailable = storedScores.available;
     this.highScoreDialog = mustQuery<HTMLDialogElement>(this.root, "#high-scores-dialog");
     this.highScoreConfigSelect = mustQuery<HTMLSelectElement>(this.root, "#high-score-config");
+    this.highScoreSortSelect = mustQuery<HTMLSelectElement>(this.root, "#high-score-sort");
     this.noRescueHighScoreList = mustQuery<HTMLOListElement>(this.root, "#no-rescue-high-score-list");
     this.rescueHighScoreList = mustQuery<HTMLOListElement>(this.root, "#rescue-high-score-list");
     this.highScoreStorageStatus = mustQuery(this.root, "#high-score-storage-status");
     this.timerValue = mustQuery(this.root, "#timer-value");
     this.remainingValue = mustQuery(this.root, "#remaining-value");
+    this.threeBVValue = mustQuery(this.root, "#threebv-value");
     this.statusValue = mustQuery(this.root, "#status-value");
     this.statusLine = mustQuery(this.root, "#status-line");
     this.autoReport = mustQuery(this.root, "#auto-start-report");
@@ -126,6 +140,8 @@ export class MinesweeperApp {
     this.resultStats = mustQuery(this.root, "#result-stats");
     this.hintButton = mustQuery(this.root, "#hint-button");
     this.flagButton = mustQuery(this.root, "#flag-button");
+    this.pauseButton = mustQuery(this.root, "#pause-button");
+    this.pauseOverlay = mustQuery(this.root, "#board-pause");
     this.autoStartToggle = mustQuery(this.root, "#auto-start-enabled");
     this.targetSafeInput = mustQuery(this.root, "#target-safe-count");
     this.clickLimitInput = mustQuery(this.root, "#click-limit");
@@ -181,6 +197,8 @@ export class MinesweeperApp {
       this.highScoreDialog.close();
     });
     this.highScoreConfigSelect.addEventListener("change", () => this.renderHighScores());
+    this.highScoreSortSelect.addEventListener("change", () => this.renderHighScores());
+    this.pauseButton.addEventListener("click", () => this.togglePause());
     this.flagButton.addEventListener("click", () => {
       if (this.game.status.kind !== "playing") return;
       this.setFlagMode(!this.flagMode);
@@ -325,24 +343,36 @@ export class MinesweeperApp {
   private updateBoard(): void {
     const view = toGameView(this.game);
     const ended = isFinished(this.game);
+    const paused = isPaused(this.game);
     const preparing = this.game.status.kind === "preparingAutoStart";
-    const exploded =
-      this.game.status.kind === "lost" ? new Set(this.game.status.exploded) : new Set<number>();
-    const mineSet = new Set(view.endedMines);
+    const review = new Map<number, MineReviewKind>(
+      view.mineReview.map((cell) => [cell.index, cell.kind]),
+    );
     for (const cell of view.cells) {
       const button = this.cellButtons[cell.index];
       if (button === undefined) continue;
       const row = Math.floor(cell.index / view.width) + 1;
       const col = (cell.index % view.width) + 1;
-      const isMine = ended && mineSet.has(cell.index);
-      const isExploded = exploded.has(cell.index);
+      const reviewKind = review.get(cell.index);
       let className = "cell";
       let text = "";
       let label = `행 ${row}, 열 ${col}`;
-      if (isMine) {
-        className += isExploded ? " open mine exploded" : " open mine lost";
+      if (reviewKind === "correctFlag") {
+        className += " flagged mine-correct";
+        text = "⚑";
+        label += ", 지뢰로 맞게 표시한 칸";
+      } else if (reviewKind === "exploded") {
+        className += " open mine exploded";
         text = "✹";
-        label += isExploded ? ", 열린 지뢰" : ", 지뢰";
+        label += ", 실패한 지뢰, 폭발함";
+      } else if (reviewKind === "undiscovered") {
+        className += " open mine undiscovered";
+        text = "✹";
+        label += ", 미발견 지뢰";
+      } else if (reviewKind === "wrongFlag") {
+        className += " flagged wrong-flag";
+        text = "⚑";
+        label += ", 잘못 표시한 깃발";
       } else if (cell.state === "open") {
         className += " open";
         const adjacent = cell.adjacent ?? 0;
@@ -370,12 +400,33 @@ export class MinesweeperApp {
       button.className = className;
       button.textContent = text;
       button.setAttribute("aria-label", label);
-      button.setAttribute("aria-disabled", String(ended || preparing));
+      button.setAttribute("aria-disabled", String(ended || preparing || paused));
       button.tabIndex = cell.index === this.focusedIndex ? 0 : -1;
     }
+    this.pauseOverlay.hidden = !paused;
+    this.pauseOverlay.setAttribute("aria-hidden", String(!paused));
+  }
+
+  private togglePause(): void {
+    if (this.game.status.kind !== "playing") return;
+    if (isPaused(this.game)) {
+      this.game = resumeGame(this.game, monotonicNow());
+      this.setNotice("일시정지를 해제했습니다. 타이머와 판이 이어집니다.", "neutral");
+    } else {
+      this.cancelHintRequest();
+      this.game = pauseGame(this.game, monotonicNow());
+      this.setNotice("일시정지했습니다. 보드는 완전히 가려지고 타이머도 멈춥니다.", "neutral");
+    }
+    this.syncTimer();
+    this.updateBoard();
+    this.renderInfo();
   }
 
   private handlePrimary(index: number): void {
+    if (isPaused(this.game)) {
+      this.setNotice("일시정지 중에는 보드를 조작할 수 없습니다.", "warning");
+      return;
+    }
     if (this.game.status.kind === "preparingAutoStart") {
       this.setNotice("자동 시작을 준비하는 중입니다. 잠시 기다려 주세요.", "neutral");
       return;
@@ -402,6 +453,10 @@ export class MinesweeperApp {
   }
 
   private handleFlag(index: number): void {
+    if (isPaused(this.game)) {
+      this.setNotice("일시정지 중에는 보드를 조작할 수 없습니다.", "warning");
+      return;
+    }
     if (this.game.status.kind === "preparingAutoStart") {
       this.setNotice("자동 시작을 준비하는 중입니다. 잠시 기다려 주세요.", "neutral");
       return;
@@ -522,16 +577,35 @@ export class MinesweeperApp {
     this.timerValue.textContent = formatElapsed(elapsedMs(this.game, monotonicNow()));
     const flagCount = this.game.flags.reduce((total, value) => total + value, 0);
     this.remainingValue.textContent = String(config.mines - flagCount);
-    this.statusValue.textContent = this.autoStartPending ? "자동 시작 준비" : statusLabel(this.game);
+    const threeBV = this.game.truth === null ? null : totalThreeBV(this.game.truth);
+    this.threeBVValue.textContent = threeBV === null ? "—" : String(threeBV);
+    this.threeBVValue.title =
+      threeBV === null
+        ? "클래식 보드는 첫 공개 뒤에 3BV가 정해집니다."
+        : "배치를 아는 상태에서 필요한 최소 공개 작업량(3BV)입니다.";
+    const paused = isPaused(this.game);
+    this.statusValue.textContent = this.autoStartPending
+      ? "자동 시작 준비"
+      : paused
+        ? "일시정지"
+        : statusLabel(this.game);
     const playing = this.game.status.kind === "playing";
     const hintPending = this.hintRequest !== null;
-    this.hintButton.disabled = !playing || hintPending;
+    this.hintButton.disabled = !playing || hintPending || paused;
     this.hintButton.textContent = hintPending ? "힌트 계산 중…" : "힌트";
-    if (!playing && this.flagMode) this.setFlagMode(false);
-    this.flagButton.disabled = !playing;
-    this.flagButton.title = playing
-      ? "보드 입력이 깃발을 토글하도록 전환합니다."
-      : "진행 중인 판에서만 깃발 모드를 사용할 수 있습니다.";
+    if ((!playing || paused) && this.flagMode) this.setFlagMode(false);
+    this.flagButton.disabled = !playing || paused;
+    this.flagButton.title = paused
+      ? "일시정지를 해제한 뒤 사용할 수 있습니다."
+      : playing
+        ? "보드 입력이 깃발을 토글하도록 전환합니다."
+        : "진행 중인 판에서만 깃발 모드를 사용할 수 있습니다.";
+    this.pauseButton.disabled = !playing || this.autoStartPending;
+    this.pauseButton.textContent = paused ? "계속하기" : "일시정지";
+    this.pauseButton.setAttribute("aria-pressed", String(paused));
+    this.pauseButton.title = paused
+      ? "타이머와 보드 조작을 다시 시작합니다."
+      : "보드를 완전히 가리고 타이머를 멈춥니다.";
     this.hintButton.title = hintPending
       ? "현재 판의 힌트를 계산하고 있습니다."
       : this.game.status.kind !== "playing"
@@ -606,10 +680,24 @@ export class MinesweeperApp {
         `${this.game.inputs.total} (유효 ${this.game.inputs.valid} / 낭비 ${this.game.inputs.wasted})`,
       ]);
       items.push(["힌트", `추론 ${this.game.hints.deduced} / 구제 ${this.game.hints.rescue}`]);
+      const threeBV = this.threeBVTotal();
+      if (threeBV !== null) {
+        const remaining = this.startRemainingThreeBV();
+        items.push([
+          "3BV",
+          this.game.config.startMode === "auto" && remaining !== null
+            ? `전체 ${threeBV} · 잔여 ${remaining}`
+            : String(threeBV),
+        ]);
+        const efficiency = this.efficiencyOf(this.game.inputs.total);
+        items.push(["효율", efficiency === null ? "—" : formatEfficiency(efficiency)]);
+      }
       if (this.game.status.kind === "won" && this.game.startedAt === null) {
         items.push(["기록", "첫 사람 보드 입력 없이 끝난 판은 저장하지 않음"]);
       }
     }
+    const mineReview = this.mineReviewSummary();
+    if (mineReview !== null) items.push(["지뢰 검토", mineReview]);
     items.push([
       "보드",
       `${this.game.config.width}×${this.game.config.height}, 지뢰 ${this.game.config.mines}`,
@@ -628,8 +716,44 @@ export class MinesweeperApp {
     );
   }
 
+  private threeBVTotal(): number | null {
+    return this.game.truth === null ? null : totalThreeBV(this.game.truth);
+  }
+
+  private startRemainingThreeBV(): number | null {
+    const truth = this.game.truth;
+    const baseline = this.game.baseline;
+    if (truth === null || baseline === null) return null;
+    const revealed = new Uint8Array(truth.grid.count);
+    for (const tile of baseline.revealed) revealed[tile.index] = 1;
+    return remainingThreeBV(truth, revealed);
+  }
+
+  private efficiencyOf(inputs: number): number | null {
+    if (inputs <= 0) return null;
+    const numerator =
+      this.game.config.startMode === "auto" ? this.startRemainingThreeBV() : this.threeBVTotal();
+    return numerator === null ? null : numerator / inputs;
+  }
+
+  private mineReviewSummary(): string | null {
+    const review = toGameView(this.game).mineReview;
+    if (review.length === 0 && !isFinished(this.game)) return null;
+    const count = (kind: MineReviewKind): number =>
+      review.filter((cell) => cell.kind === kind).length;
+    const parts = [
+      `맞게 표시 ${count("correctFlag")}`,
+      `실패 ${count("exploded")}`,
+      `미발견 ${count("undiscovered")}`,
+    ];
+    const wrongFlags = count("wrongFlag");
+    if (wrongFlags > 0) parts.push(`잘못된 깃발 ${wrongFlags}`);
+    return parts.join(" · ");
+  }
+
   private recordHighScore(game: Game): void {
     if (game.startedAt === null) return;
+    const remainingThreeBV = this.startRemainingThreeBV();
     const score: HighScore = {
       wonAt: utcNowIso(),
       elapsedMs: elapsedMs(game, monotonicNow()),
@@ -641,6 +765,9 @@ export class MinesweeperApp {
       autoClicks: game.autoStart?.autoClicks.length ?? 0,
       deducedHints: game.hints.deduced,
       rescueHints: game.hints.rescue,
+      ...(game.truth === null ? {} : { threeBV: totalThreeBV(game.truth) }),
+      ...(remainingThreeBV === null ? {} : { remainingThreeBV }),
+      inputs: game.inputs.total,
     };
     this.highScores = rankHighScores([...this.highScores, score]);
     if (this.highScoreStorageAvailable) {
@@ -715,15 +842,18 @@ export class MinesweeperApp {
     const selectedScores = this.highScores.filter(
       (score) => highScoreConfigKey(score) === this.highScoreConfigSelect.value,
     );
+    const sort = this.highScoreSortSelect.value as HighScoreSort;
     this.renderHighScoreTrack(
       this.noRescueHighScoreList,
-      selectedScores.filter((score) => score.rescueHints === 0).slice(0, 20),
+      sortHighScores(selectedScores.filter((score) => score.rescueHints === 0), sort).slice(0, 20),
       "이 설정에서 구제 힌트 없이 이긴 기록이 없습니다.",
+      sort,
     );
     this.renderHighScoreTrack(
       this.rescueHighScoreList,
-      selectedScores.filter((score) => score.rescueHints > 0).slice(0, 20),
+      sortHighScores(selectedScores.filter((score) => score.rescueHints > 0), sort).slice(0, 20),
       "이 설정에서 구제 힌트를 사용해 이긴 기록이 없습니다.",
+      sort,
     );
   }
 
@@ -731,6 +861,7 @@ export class MinesweeperApp {
     list: HTMLOListElement,
     scores: readonly HighScore[],
     emptyMessage: string,
+    sort: HighScoreSort,
   ): void {
     if (scores.length === 0) {
       const empty = document.createElement("li");
@@ -743,13 +874,21 @@ export class MinesweeperApp {
       ...scores.map((score, index) => {
         const item = document.createElement("li");
         const heading = document.createElement("strong");
-        heading.textContent = `${index + 1}. ${formatElapsed(score.elapsedMs)}`;
+        heading.textContent = `${index + 1}. ${scoreHeading(score, sort)}`;
         const details = document.createElement("span");
         const mode = score.startMode === "auto"
           ? `자동 시작 K ${score.autoStartSettings?.targetSafeCount ?? "?"} / A ${score.autoStartSettings?.clickLimit ?? "?"}`
           : "클래식";
+        const efficiency = scoreEfficiency(score);
+        const threeBV = score.threeBV === undefined
+          ? "3BV —"
+          : score.startMode === "auto" && score.remainingThreeBV !== undefined
+            ? `3BV ${score.threeBV} (잔여 ${score.remainingThreeBV})`
+            : `3BV ${score.threeBV}`;
         details.textContent = `${score.width}×${score.height} · 지뢰 ${score.mines} · ${mode} · ` +
-          `자동 클릭 ${score.autoClicks}회 · 힌트 추론 ${score.deducedHints} / 구제 ${score.rescueHints}`;
+          `${threeBV} · 효율 ${efficiency === null ? "—" : formatEfficiency(efficiency)} · ` +
+          `입력 ${score.inputs ?? "—"} · 자동 클릭 ${score.autoClicks}회 · ` +
+          `힌트 추론 ${score.deducedHints} / 구제 ${score.rescueHints}`;
         const date = document.createElement("time");
         date.dateTime = score.wonAt;
         date.textContent = new Date(score.wonAt).toLocaleString();
@@ -1035,11 +1174,13 @@ export class MinesweeperApp {
   }
 
   private syncTimer(): void {
-    if (this.game.startedAt !== null && !isFinished(this.game) && this.timer === null) {
+    const running =
+      this.game.startedAt !== null && !isFinished(this.game) && !isPaused(this.game);
+    if (running && this.timer === null) {
       this.timer = window.setInterval(() => {
         this.renderInfo();
       }, 100);
-    } else if ((this.game.startedAt === null || isFinished(this.game)) && this.timer !== null) {
+    } else if (!running && this.timer !== null) {
       this.stopTimer();
     }
   }
@@ -1075,18 +1216,26 @@ const LAYOUT = `
           <button type="button" class="button primary" id="new-game">새 게임</button>
           <button type="button" class="button" id="hint-button" disabled>힌트</button>
           <button type="button" class="button" id="flag-button" aria-pressed="false">깃발 모드: 끔</button>
+          <button type="button" class="button" id="pause-button" aria-pressed="false" disabled>일시정지</button>
           <button type="button" class="button" id="high-scores-button">최고 기록</button>
           <span class="hint-text" id="game-meta"></span>
         </div>
         <div class="metric-strip">
           <div class="metric"><span class="label">시간</span><span class="value" id="timer-value">00:00.0</span></div>
           <div class="metric"><span class="label">남은 지뢰(추정)</span><span class="value" id="remaining-value">0</span></div>
+          <div class="metric"><span class="label">3BV</span><span class="value" id="threebv-value">—</span></div>
           <div class="metric"><span class="label">상태</span><span class="value" id="status-value">대기</span></div>
         </div>
         <p class="status-text" id="status-line" role="status" aria-live="polite"></p>
         <p class="auto-report" id="auto-start-report" role="status" aria-live="polite" hidden></p>
         <div class="board-scroll" id="board-scroll">
-          <div class="board" id="board" role="grid" aria-label="지뢰찾기 보드"></div>
+          <div class="board-stage">
+            <div class="board" id="board" role="grid" aria-label="지뢰찾기 보드"></div>
+            <div class="board-pause" id="board-pause" aria-hidden="true" hidden>
+              <strong>일시정지</strong>
+              <span>보드를 가렸습니다. 계속하기를 누르면 타이머와 판이 이어집니다.</span>
+            </div>
+          </div>
         </div>
         <p class="legend">좌클릭: 열기/코드 · 우클릭 또는 F: 깃발 · 방향키: 이동 · Enter/Space: 열기/코드</p>
         <div class="result" id="result" hidden aria-live="polite">
@@ -1141,9 +1290,19 @@ const LAYOUT = `
           <button type="button" class="button" id="high-scores-close">닫기</button>
         </div>
         <p class="hint-text" id="high-score-storage-status"></p>
-        <div class="field high-score-filter">
-          <label for="high-score-config">비교할 보드 설정</label>
-          <select id="high-score-config"></select>
+        <div class="inline-fields high-score-filter">
+          <div class="field">
+            <label for="high-score-config">비교할 보드 설정</label>
+            <select id="high-score-config"></select>
+          </div>
+          <div class="field">
+            <label for="high-score-sort">정렬 기준</label>
+            <select id="high-score-sort">
+              <option value="time">시간 (빠른 순)</option>
+              <option value="threeBV">3BV (높은 순)</option>
+              <option value="efficiency">효율 (높은 순)</option>
+            </select>
+          </div>
         </div>
         <div class="high-score-tracks">
           <section class="high-score-track" aria-labelledby="no-rescue-high-scores-title">
@@ -1184,6 +1343,19 @@ function formatElapsed(ms: number): string {
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds - minutes * 60;
   return `${String(minutes).padStart(2, "0")}:${seconds.toFixed(1).padStart(4, "0")}`;
+}
+
+function formatEfficiency(ratio: number): string {
+  return `${(ratio * 100).toFixed(1)}%`;
+}
+
+function scoreHeading(score: HighScore, sort: HighScoreSort): string {
+  if (sort === "threeBV") return `${score.threeBV ?? "—"} 3BV`;
+  if (sort === "efficiency") {
+    const efficiency = scoreEfficiency(score);
+    return `효율 ${efficiency === null ? "—" : formatEfficiency(efficiency)}`;
+  }
+  return formatElapsed(score.elapsedMs);
 }
 
 function describeStartReport(report: StartReport): string {

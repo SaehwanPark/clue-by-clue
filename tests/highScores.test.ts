@@ -6,6 +6,8 @@ import {
   loadHighScores,
   rankHighScores,
   saveHighScores,
+  scoreEfficiency,
+  sortHighScores,
   type HighScore,
   type HighScoreStorage,
 } from "../src/adapters/highScores.js";
@@ -179,6 +181,86 @@ describe("local high scores", () => {
       available: true,
       scores: [],
     });
+  });
+
+  it("keeps 3BV, remaining 3BV, and input counts through a save and load round trip", () => {
+    const stored = memoryStorage();
+    const score = {
+      ...highScore(3000, "2026-01-01T00:00:00.000Z"),
+      threeBV: 120,
+      remainingThreeBV: 90,
+      inputs: 64,
+    };
+
+    expect(saveHighScores(stored.storage, [score])).toBe(true);
+    expect(loadHighScores(stored.storage)).toEqual({ available: true, scores: [score] });
+  });
+
+  it("rejects stored metrics that are not non-negative integers", () => {
+    const invalid = {
+      ...highScore(3000, "2026-01-01T00:00:00.000Z"),
+      threeBV: -1,
+    };
+    const stored = memoryStorage(JSON.stringify({ schemaVersion: 1, scores: [invalid] }));
+
+    expect(loadHighScores(stored.storage)).toEqual({ available: true, scores: [] });
+  });
+
+  it("uses remaining 3BV for automatic-start efficiency and total 3BV for classic", () => {
+    const auto = {
+      ...highScore(1000, "2026-01-01T00:00:00.000Z"),
+      threeBV: 100,
+      remainingThreeBV: 40,
+      inputs: 20,
+    };
+    const classic = {
+      ...auto,
+      startMode: "classic" as const,
+      autoStartSettings: null,
+      threeBV: 50,
+      remainingThreeBV: 50,
+      inputs: 25,
+    };
+
+    expect(scoreEfficiency(auto)).toBe(2);
+    expect(scoreEfficiency(classic)).toBe(2);
+    expect(scoreEfficiency({ ...auto, inputs: 0 })).toBeNull();
+    expect(scoreEfficiency(highScore(1, "2026-01-01T00:00:00.000Z"))).toBeNull();
+  });
+
+  it("sorts by time, 3BV, or efficiency without changing the stored order", () => {
+    const slowHigh3BV = {
+      ...highScore(9000, "2026-01-03T00:00:00.000Z"),
+      threeBV: 120,
+      remainingThreeBV: 120,
+      inputs: 60,
+    };
+    const fastLow3BV = {
+      ...highScore(1000, "2026-01-02T00:00:00.000Z"),
+      threeBV: 40,
+      remainingThreeBV: 40,
+      inputs: 10,
+    };
+    const middle = {
+      ...highScore(5000, "2026-01-01T00:00:00.000Z"),
+      threeBV: 80,
+      remainingThreeBV: 80,
+      inputs: 50,
+    };
+    const scores = [slowHigh3BV, fastLow3BV, middle];
+
+    expect(sortHighScores(scores, "time").map((score) => score.wonAt)).toEqual([
+      "2026-01-02T00:00:00.000Z",
+      "2026-01-01T00:00:00.000Z",
+      "2026-01-03T00:00:00.000Z",
+    ]);
+    expect(sortHighScores(scores, "threeBV").map((score) => score.threeBV)).toEqual([120, 80, 40]);
+    expect(sortHighScores(scores, "efficiency").map((score) => score.wonAt)).toEqual([
+      "2026-01-02T00:00:00.000Z",
+      "2026-01-03T00:00:00.000Z",
+      "2026-01-01T00:00:00.000Z",
+    ]);
+    expect(scores[0]).toBe(slowHigh3BV);
   });
 
   it("falls back cleanly when browser storage is unavailable", () => {

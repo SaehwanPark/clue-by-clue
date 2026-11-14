@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>지뢰찾기 · 오프라인</title>
+    <title>Clue by Clue · 오프라인 지뢰찾기</title>
     <style>:root {
   color-scheme: dark;
   --bg: #10151d;
@@ -104,6 +104,42 @@ button {
   padding: 2px;
 }
 
+.board-stage {
+  position: relative;
+  width: max-content;
+}
+
+.board-pause {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-content: center;
+  gap: 6px;
+  padding: 18px;
+  text-align: center;
+  background:
+    repeating-linear-gradient(135deg, rgb(13 19 26 / 97%) 0 12px, rgb(24 33 44 / 97%) 12px 24px);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--text);
+}
+
+.board-pause strong {
+  font-size: 1.1rem;
+}
+
+.board-pause span {
+  max-width: 34ch;
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.board-pause[hidden] {
+  display: none;
+}
+
 .board {
   display: grid;
   grid-template-columns: repeat(var(--cols, 9), var(--cell));
@@ -173,6 +209,22 @@ button {
 
 .cell.lost {
   opacity: 0.92;
+}
+
+.cell.mine-correct {
+  background: #1f3d32;
+  border-color: #61d2b4;
+  color: var(--accent-strong);
+}
+
+.cell.undiscovered {
+  opacity: 0.72;
+}
+
+.cell.wrong-flag {
+  background: #3d2529;
+  border-color: #b25b64;
+  color: var(--danger);
 }
 
 .n1 { color: #8bb8ff; }
@@ -749,7 +801,9 @@ button {
       hints: { deduced: 0, rescue: 0 },
       autoStart: null,
       baseline: null,
-      replayOf: params.replayOf ?? null
+      replayOf: params.replayOf ?? null,
+      pausedAt: null,
+      pausedMs: 0
     };
     if (config.startMode === "classic") {
       return {
@@ -774,8 +828,23 @@ button {
   }
   function elapsedMs(game, now) {
     if (game.startedAt === null) return 0;
-    const end = game.endedAt ?? now;
-    return Math.max(0, end - game.startedAt);
+    const end = game.endedAt ?? game.pausedAt ?? now;
+    return Math.max(0, end - game.startedAt - game.pausedMs);
+  }
+  function isPaused(game) {
+    return game.pausedAt !== null;
+  }
+  function pauseGame(game, now) {
+    if (game.status.kind !== "playing" || game.pausedAt !== null) return game;
+    return { ...game, pausedAt: now };
+  }
+  function resumeGame(game, now) {
+    if (game.status.kind !== "playing" || game.pausedAt === null) return game;
+    return {
+      ...game,
+      pausedAt: null,
+      pausedMs: game.pausedMs + Math.max(0, now - game.pausedAt)
+    };
   }
   function isFinished(game) {
     return game.status.kind === "won" || game.status.kind === "lost" || game.status.kind === "autoCleared";
@@ -844,10 +913,34 @@ button {
       inputs: game.inputs,
       hints: game.hints,
       startedAt: game.startedAt,
-      endedAt: game.endedAt
+      endedAt: game.endedAt,
+      pausedAt: game.pausedAt,
+      mineReview: ended ? mineReviewCells(game) : []
     };
   }
+  function mineReviewCells(game) {
+    const truth = game.truth;
+    if (truth === null || !isFinished(game)) return [];
+    const exploded = game.status.kind === "lost" ? new Set(game.status.exploded) : /* @__PURE__ */ new Set();
+    const review = [];
+    for (let index = 0; index < truth.grid.count; index += 1) {
+      const cell = index;
+      if (truth.mines[index] === 1) {
+        if (game.flags[index] === 1) {
+          review.push({ index: cell, kind: "correctFlag" });
+        } else if (exploded.has(index)) {
+          review.push({ index: cell, kind: "exploded" });
+        } else {
+          review.push({ index: cell, kind: "undiscovered" });
+        }
+      } else if (game.flags[index] === 1) {
+        review.push({ index: cell, kind: "wrongFlag" });
+      }
+    }
+    return review;
+  }
   function revealTile(game, coord, now) {
+    if (game.pausedAt !== null) return game;
     if (game.status.kind === "awaitingFirstReveal") {
       return firstReveal(game, coord, now);
     }
@@ -860,6 +953,7 @@ button {
     return openWithInput(counted, [index], now);
   }
   function toggleFlag(game, coord, now) {
+    if (game.pausedAt !== null) return game;
     if (game.status.kind !== "playing" || game.truth === null) return game;
     const index = toIndex(game.truth.grid, coord);
     const counted = countInput(game, now);
@@ -876,6 +970,7 @@ button {
     };
   }
   function chordTile(game, coord, now) {
+    if (game.pausedAt !== null) return game;
     if (game.status.kind !== "playing" || game.truth === null) return game;
     const truth = game.truth;
     const index = toIndex(truth.grid, coord);
@@ -955,6 +1050,7 @@ button {
     };
   }
   function applyHintReveal(game, coord, now, kind) {
+    if (game.pausedAt !== null) return game;
     if (game.status.kind !== "playing" || game.truth === null) return game;
     const truth = game.truth;
     const index = toIndex(truth.grid, coord);
@@ -1296,6 +1392,24 @@ button {
       autoStartSettings
     ]);
   }
+  function scoreEfficiency(score) {
+    const numerator = score.startMode === "auto" ? score.remainingThreeBV ?? score.threeBV : score.threeBV;
+    if (numerator === void 0 || score.inputs === void 0 || score.inputs <= 0) return null;
+    return numerator / score.inputs;
+  }
+  function sortHighScores(scores, sort) {
+    return [...scores].sort((left, right) => {
+      if (sort === "threeBV") {
+        return (right.threeBV ?? -1) - (left.threeBV ?? -1) || left.elapsedMs - right.elapsedMs || left.wonAt.localeCompare(right.wonAt);
+      }
+      if (sort === "efficiency") {
+        const leftEfficiency = scoreEfficiency(left);
+        const rightEfficiency = scoreEfficiency(right);
+        return (rightEfficiency ?? Number.NEGATIVE_INFINITY) - (leftEfficiency ?? Number.NEGATIVE_INFINITY) || left.elapsedMs - right.elapsedMs || left.wonAt.localeCompare(right.wonAt);
+      }
+      return left.elapsedMs - right.elapsedMs || left.wonAt.localeCompare(right.wonAt);
+    });
+  }
   function loadHighScores(storage) {
     if (storage === null) return { scores: [], available: false };
     let raw;
@@ -1362,7 +1476,10 @@ button {
   function isHighScore(value) {
     if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
     const score = value;
-    return typeof score.wonAt === "string" && Number.isFinite(Date.parse(score.wonAt)) && isNonNegativeFinite(score.elapsedMs) && isPositiveInteger(score.width) && score.width <= 40 && isPositiveInteger(score.height) && score.height <= 40 && score.width * score.height <= 1200 && isPositiveInteger(score.mines) && score.mines < score.width * score.height && (score.startMode === "auto" || score.startMode === "classic") && isValidAutoStartSettings(score) && isNonNegativeInteger(score.autoClicks) && isNonNegativeInteger(score.deducedHints) && isNonNegativeInteger(score.rescueHints);
+    return typeof score.wonAt === "string" && Number.isFinite(Date.parse(score.wonAt)) && isNonNegativeFinite(score.elapsedMs) && isPositiveInteger(score.width) && score.width <= 40 && isPositiveInteger(score.height) && score.height <= 40 && score.width * score.height <= 1200 && isPositiveInteger(score.mines) && score.mines < score.width * score.height && (score.startMode === "auto" || score.startMode === "classic") && isValidAutoStartSettings(score) && isNonNegativeInteger(score.autoClicks) && isNonNegativeInteger(score.deducedHints) && isNonNegativeInteger(score.rescueHints) && isOptionalNonNegativeInteger(score.threeBV) && isOptionalNonNegativeInteger(score.remainingThreeBV) && isOptionalNonNegativeInteger(score.inputs);
+  }
+  function isOptionalNonNegativeInteger(value) {
+    return value === void 0 || isNonNegativeInteger(value);
   }
   function isValidAutoStartSettings(score) {
     if (!("autoStartSettings" in score)) return true;
@@ -1379,6 +1496,80 @@ button {
   }
   function isNonNegativeFinite(value) {
     return typeof value === "number" && Number.isFinite(value) && value >= 0;
+  }
+
+  // src/metrics/threeBV.ts
+  function totalThreeBV(truth) {
+    const grid = truth.grid;
+    const visited = new Uint8Array(grid.count);
+    let regions = 0;
+    for (let index = 0; index < grid.count; index += 1) {
+      if (truth.mines[index] === 1 || truth.adjacent[index] !== 0 || visited[index] === 1) continue;
+      regions += 1;
+      markZeroRegion(truth, index, visited);
+    }
+    let isolatedNumbers = 0;
+    for (let index = 0; index < grid.count; index += 1) {
+      if (truth.mines[index] === 1 || truth.adjacent[index] === 0) continue;
+      if (!touchesZero(truth, index)) isolatedNumbers += 1;
+    }
+    return regions + isolatedNumbers;
+  }
+  function remainingThreeBV(truth, revealed) {
+    const grid = truth.grid;
+    const visited = new Uint8Array(grid.count);
+    let regions = 0;
+    for (let index = 0; index < grid.count; index += 1) {
+      if (truth.mines[index] === 1 || truth.adjacent[index] !== 0 || revealed[index] === 1 || visited[index] === 1) {
+        continue;
+      }
+      regions += 1;
+      markClosedZeroRegion(truth, revealed, index, visited);
+    }
+    let isolatedNumbers = 0;
+    for (let index = 0; index < grid.count; index += 1) {
+      if (truth.mines[index] === 1 || truth.adjacent[index] === 0 || revealed[index] === 1) {
+        continue;
+      }
+      if (!touchesClosedZero(truth, revealed, index)) isolatedNumbers += 1;
+    }
+    return regions + isolatedNumbers;
+  }
+  function markZeroRegion(truth, start, visited) {
+    const stack = [start];
+    while (stack.length > 0) {
+      const index = stack.pop();
+      if (index === void 0 || visited[index] === 1) continue;
+      visited[index] = 1;
+      for (const neighbor of neighborsOf(truth.grid, index)) {
+        if (truth.mines[neighbor] === 0 && truth.adjacent[neighbor] === 0 && visited[neighbor] === 0) {
+          stack.push(neighbor);
+        }
+      }
+    }
+  }
+  function markClosedZeroRegion(truth, revealed, start, visited) {
+    const stack = [start];
+    while (stack.length > 0) {
+      const index = stack.pop();
+      if (index === void 0 || visited[index] === 1) continue;
+      visited[index] = 1;
+      for (const neighbor of neighborsOf(truth.grid, index)) {
+        if (truth.mines[neighbor] === 0 && truth.adjacent[neighbor] === 0 && revealed[neighbor] === 0 && visited[neighbor] === 0) {
+          stack.push(neighbor);
+        }
+      }
+    }
+  }
+  function touchesZero(truth, index) {
+    return neighborsOf(truth.grid, index).some(
+      (neighbor) => truth.mines[neighbor] === 0 && truth.adjacent[neighbor] === 0
+    );
+  }
+  function touchesClosedZero(truth, revealed, index) {
+    return neighborsOf(truth.grid, index).some(
+      (neighbor) => truth.mines[neighbor] === 0 && truth.adjacent[neighbor] === 0 && revealed[neighbor] === 0
+    );
   }
 
   // src/assist/hint.ts
@@ -1696,6 +1887,7 @@ button {
     boardScroll;
     timerValue;
     remainingValue;
+    threeBVValue;
     statusValue;
     statusLine;
     autoReport;
@@ -1705,6 +1897,7 @@ button {
     resultStats;
     highScoreDialog;
     highScoreConfigSelect;
+    highScoreSortSelect;
     noRescueHighScoreList;
     rescueHighScoreList;
     highScoreStorageStatus;
@@ -1714,6 +1907,8 @@ button {
     boardResizeObserver;
     hintButton;
     flagButton;
+    pauseButton;
+    pauseOverlay;
     autoStartToggle;
     targetSafeInput;
     clickLimitInput;
@@ -1730,11 +1925,13 @@ button {
       this.highScoreStorageAvailable = storedScores.available;
       this.highScoreDialog = mustQuery(this.root, "#high-scores-dialog");
       this.highScoreConfigSelect = mustQuery(this.root, "#high-score-config");
+      this.highScoreSortSelect = mustQuery(this.root, "#high-score-sort");
       this.noRescueHighScoreList = mustQuery(this.root, "#no-rescue-high-score-list");
       this.rescueHighScoreList = mustQuery(this.root, "#rescue-high-score-list");
       this.highScoreStorageStatus = mustQuery(this.root, "#high-score-storage-status");
       this.timerValue = mustQuery(this.root, "#timer-value");
       this.remainingValue = mustQuery(this.root, "#remaining-value");
+      this.threeBVValue = mustQuery(this.root, "#threebv-value");
       this.statusValue = mustQuery(this.root, "#status-value");
       this.statusLine = mustQuery(this.root, "#status-line");
       this.autoReport = mustQuery(this.root, "#auto-start-report");
@@ -1744,6 +1941,8 @@ button {
       this.resultStats = mustQuery(this.root, "#result-stats");
       this.hintButton = mustQuery(this.root, "#hint-button");
       this.flagButton = mustQuery(this.root, "#flag-button");
+      this.pauseButton = mustQuery(this.root, "#pause-button");
+      this.pauseOverlay = mustQuery(this.root, "#board-pause");
       this.autoStartToggle = mustQuery(this.root, "#auto-start-enabled");
       this.targetSafeInput = mustQuery(this.root, "#target-safe-count");
       this.clickLimitInput = mustQuery(this.root, "#click-limit");
@@ -1794,6 +1993,8 @@ button {
         this.highScoreDialog.close();
       });
       this.highScoreConfigSelect.addEventListener("change", () => this.renderHighScores());
+      this.highScoreSortSelect.addEventListener("change", () => this.renderHighScores());
+      this.pauseButton.addEventListener("click", () => this.togglePause());
       this.flagButton.addEventListener("click", () => {
         if (this.game.status.kind !== "playing") return;
         this.setFlagMode(!this.flagMode);
@@ -1931,23 +2132,36 @@ button {
     updateBoard() {
       const view = toGameView(this.game);
       const ended = isFinished(this.game);
+      const paused = isPaused(this.game);
       const preparing = this.game.status.kind === "preparingAutoStart";
-      const exploded = this.game.status.kind === "lost" ? new Set(this.game.status.exploded) : /* @__PURE__ */ new Set();
-      const mineSet = new Set(view.endedMines);
+      const review = new Map(
+        view.mineReview.map((cell) => [cell.index, cell.kind])
+      );
       for (const cell of view.cells) {
         const button = this.cellButtons[cell.index];
         if (button === void 0) continue;
         const row = Math.floor(cell.index / view.width) + 1;
         const col = cell.index % view.width + 1;
-        const isMine2 = ended && mineSet.has(cell.index);
-        const isExploded = exploded.has(cell.index);
+        const reviewKind = review.get(cell.index);
         let className = "cell";
         let text = "";
         let label = `\uD589 ${row}, \uC5F4 ${col}`;
-        if (isMine2) {
-          className += isExploded ? " open mine exploded" : " open mine lost";
+        if (reviewKind === "correctFlag") {
+          className += " flagged mine-correct";
+          text = "\u2691";
+          label += ", \uC9C0\uB8B0\uB85C \uB9DE\uAC8C \uD45C\uC2DC\uD55C \uCE78";
+        } else if (reviewKind === "exploded") {
+          className += " open mine exploded";
           text = "\u2739";
-          label += isExploded ? ", \uC5F4\uB9B0 \uC9C0\uB8B0" : ", \uC9C0\uB8B0";
+          label += ", \uC2E4\uD328\uD55C \uC9C0\uB8B0, \uD3ED\uBC1C\uD568";
+        } else if (reviewKind === "undiscovered") {
+          className += " open mine undiscovered";
+          text = "\u2739";
+          label += ", \uBBF8\uBC1C\uACAC \uC9C0\uB8B0";
+        } else if (reviewKind === "wrongFlag") {
+          className += " flagged wrong-flag";
+          text = "\u2691";
+          label += ", \uC798\uBABB \uD45C\uC2DC\uD55C \uAE43\uBC1C";
         } else if (cell.state === "open") {
           className += " open";
           const adjacent = cell.adjacent ?? 0;
@@ -1975,11 +2189,31 @@ button {
         button.className = className;
         button.textContent = text;
         button.setAttribute("aria-label", label);
-        button.setAttribute("aria-disabled", String(ended || preparing));
+        button.setAttribute("aria-disabled", String(ended || preparing || paused));
         button.tabIndex = cell.index === this.focusedIndex ? 0 : -1;
       }
+      this.pauseOverlay.hidden = !paused;
+      this.pauseOverlay.setAttribute("aria-hidden", String(!paused));
+    }
+    togglePause() {
+      if (this.game.status.kind !== "playing") return;
+      if (isPaused(this.game)) {
+        this.game = resumeGame(this.game, monotonicNow());
+        this.setNotice("\uC77C\uC2DC\uC815\uC9C0\uB97C \uD574\uC81C\uD588\uC2B5\uB2C8\uB2E4. \uD0C0\uC774\uBA38\uC640 \uD310\uC774 \uC774\uC5B4\uC9D1\uB2C8\uB2E4.", "neutral");
+      } else {
+        this.cancelHintRequest();
+        this.game = pauseGame(this.game, monotonicNow());
+        this.setNotice("\uC77C\uC2DC\uC815\uC9C0\uD588\uC2B5\uB2C8\uB2E4. \uBCF4\uB4DC\uB294 \uC644\uC804\uD788 \uAC00\uB824\uC9C0\uACE0 \uD0C0\uC774\uBA38\uB3C4 \uBA48\uCDA5\uB2C8\uB2E4.", "neutral");
+      }
+      this.syncTimer();
+      this.updateBoard();
+      this.renderInfo();
     }
     handlePrimary(index) {
+      if (isPaused(this.game)) {
+        this.setNotice("\uC77C\uC2DC\uC815\uC9C0 \uC911\uC5D0\uB294 \uBCF4\uB4DC\uB97C \uC870\uC791\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.", "warning");
+        return;
+      }
       if (this.game.status.kind === "preparingAutoStart") {
         this.setNotice("\uC790\uB3D9 \uC2DC\uC791\uC744 \uC900\uBE44\uD558\uB294 \uC911\uC785\uB2C8\uB2E4. \uC7A0\uC2DC \uAE30\uB2E4\uB824 \uC8FC\uC138\uC694.", "neutral");
         return;
@@ -2001,6 +2235,10 @@ button {
       );
     }
     handleFlag(index) {
+      if (isPaused(this.game)) {
+        this.setNotice("\uC77C\uC2DC\uC815\uC9C0 \uC911\uC5D0\uB294 \uBCF4\uB4DC\uB97C \uC870\uC791\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.", "warning");
+        return;
+      }
       if (this.game.status.kind === "preparingAutoStart") {
         this.setNotice("\uC790\uB3D9 \uC2DC\uC791\uC744 \uC900\uBE44\uD558\uB294 \uC911\uC785\uB2C8\uB2E4. \uC7A0\uC2DC \uAE30\uB2E4\uB824 \uC8FC\uC138\uC694.", "neutral");
         return;
@@ -2113,14 +2351,22 @@ button {
       this.timerValue.textContent = formatElapsed(elapsedMs(this.game, monotonicNow()));
       const flagCount = this.game.flags.reduce((total, value) => total + value, 0);
       this.remainingValue.textContent = String(config.mines - flagCount);
-      this.statusValue.textContent = this.autoStartPending ? "\uC790\uB3D9 \uC2DC\uC791 \uC900\uBE44" : statusLabel(this.game);
+      const threeBV = this.game.truth === null ? null : totalThreeBV(this.game.truth);
+      this.threeBVValue.textContent = threeBV === null ? "\u2014" : String(threeBV);
+      this.threeBVValue.title = threeBV === null ? "\uD074\uB798\uC2DD \uBCF4\uB4DC\uB294 \uCCAB \uACF5\uAC1C \uB4A4\uC5D0 3BV\uAC00 \uC815\uD574\uC9D1\uB2C8\uB2E4." : "\uBC30\uCE58\uB97C \uC544\uB294 \uC0C1\uD0DC\uC5D0\uC11C \uD544\uC694\uD55C \uCD5C\uC18C \uACF5\uAC1C \uC791\uC5C5\uB7C9(3BV)\uC785\uB2C8\uB2E4.";
+      const paused = isPaused(this.game);
+      this.statusValue.textContent = this.autoStartPending ? "\uC790\uB3D9 \uC2DC\uC791 \uC900\uBE44" : paused ? "\uC77C\uC2DC\uC815\uC9C0" : statusLabel(this.game);
       const playing = this.game.status.kind === "playing";
       const hintPending = this.hintRequest !== null;
-      this.hintButton.disabled = !playing || hintPending;
+      this.hintButton.disabled = !playing || hintPending || paused;
       this.hintButton.textContent = hintPending ? "\uD78C\uD2B8 \uACC4\uC0B0 \uC911\u2026" : "\uD78C\uD2B8";
-      if (!playing && this.flagMode) this.setFlagMode(false);
-      this.flagButton.disabled = !playing;
-      this.flagButton.title = playing ? "\uBCF4\uB4DC \uC785\uB825\uC774 \uAE43\uBC1C\uC744 \uD1A0\uAE00\uD558\uB3C4\uB85D \uC804\uD658\uD569\uB2C8\uB2E4." : "\uC9C4\uD589 \uC911\uC778 \uD310\uC5D0\uC11C\uB9CC \uAE43\uBC1C \uBAA8\uB4DC\uB97C \uC0AC\uC6A9\uD560 \uC218 \uC788\uC2B5\uB2C8\uB2E4.";
+      if ((!playing || paused) && this.flagMode) this.setFlagMode(false);
+      this.flagButton.disabled = !playing || paused;
+      this.flagButton.title = paused ? "\uC77C\uC2DC\uC815\uC9C0\uB97C \uD574\uC81C\uD55C \uB4A4 \uC0AC\uC6A9\uD560 \uC218 \uC788\uC2B5\uB2C8\uB2E4." : playing ? "\uBCF4\uB4DC \uC785\uB825\uC774 \uAE43\uBC1C\uC744 \uD1A0\uAE00\uD558\uB3C4\uB85D \uC804\uD658\uD569\uB2C8\uB2E4." : "\uC9C4\uD589 \uC911\uC778 \uD310\uC5D0\uC11C\uB9CC \uAE43\uBC1C \uBAA8\uB4DC\uB97C \uC0AC\uC6A9\uD560 \uC218 \uC788\uC2B5\uB2C8\uB2E4.";
+      this.pauseButton.disabled = !playing || this.autoStartPending;
+      this.pauseButton.textContent = paused ? "\uACC4\uC18D\uD558\uAE30" : "\uC77C\uC2DC\uC815\uC9C0";
+      this.pauseButton.setAttribute("aria-pressed", String(paused));
+      this.pauseButton.title = paused ? "\uD0C0\uC774\uBA38\uC640 \uBCF4\uB4DC \uC870\uC791\uC744 \uB2E4\uC2DC \uC2DC\uC791\uD569\uB2C8\uB2E4." : "\uBCF4\uB4DC\uB97C \uC644\uC804\uD788 \uAC00\uB9AC\uACE0 \uD0C0\uC774\uBA38\uB97C \uBA48\uCDA5\uB2C8\uB2E4.";
       this.hintButton.title = hintPending ? "\uD604\uC7AC \uD310\uC758 \uD78C\uD2B8\uB97C \uACC4\uC0B0\uD558\uACE0 \uC788\uC2B5\uB2C8\uB2E4." : this.game.status.kind !== "playing" ? "\uC9C4\uD589 \uC911\uC778 \uD310\uC5D0\uC11C\uB9CC \uD78C\uD2B8\uB97C \uC0AC\uC6A9\uD560 \uC218 \uC788\uC2B5\uB2C8\uB2E4." : this.solver.sourceAvailable ? "\uACF5\uAC1C \uC815\uBCF4\uB85C \uD655\uC815 \uC548\uC804 \uCE78\uC744 \uCC3E\uC2B5\uB2C8\uB2E4." : "\uC774 \uBE0C\uB77C\uC6B0\uC800\uC5D0\uC11C\uB294 Worker \uD78C\uD2B8\uB97C \uC0AC\uC6A9\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.";
       this.renderNotice();
       this.renderAutoStartReport();
@@ -2184,10 +2430,22 @@ button {
           `${this.game.inputs.total} (\uC720\uD6A8 ${this.game.inputs.valid} / \uB0AD\uBE44 ${this.game.inputs.wasted})`
         ]);
         items.push(["\uD78C\uD2B8", `\uCD94\uB860 ${this.game.hints.deduced} / \uAD6C\uC81C ${this.game.hints.rescue}`]);
+        const threeBV = this.threeBVTotal();
+        if (threeBV !== null) {
+          const remaining = this.startRemainingThreeBV();
+          items.push([
+            "3BV",
+            this.game.config.startMode === "auto" && remaining !== null ? `\uC804\uCCB4 ${threeBV} \xB7 \uC794\uC5EC ${remaining}` : String(threeBV)
+          ]);
+          const efficiency = this.efficiencyOf(this.game.inputs.total);
+          items.push(["\uD6A8\uC728", efficiency === null ? "\u2014" : formatEfficiency(efficiency)]);
+        }
         if (this.game.status.kind === "won" && this.game.startedAt === null) {
           items.push(["\uAE30\uB85D", "\uCCAB \uC0AC\uB78C \uBCF4\uB4DC \uC785\uB825 \uC5C6\uC774 \uB05D\uB09C \uD310\uC740 \uC800\uC7A5\uD558\uC9C0 \uC54A\uC74C"]);
         }
       }
+      const mineReview = this.mineReviewSummary();
+      if (mineReview !== null) items.push(["\uC9C0\uB8B0 \uAC80\uD1A0", mineReview]);
       items.push([
         "\uBCF4\uB4DC",
         `${this.game.config.width}\xD7${this.game.config.height}, \uC9C0\uB8B0 ${this.game.config.mines}`
@@ -2205,8 +2463,38 @@ button {
         })
       );
     }
+    threeBVTotal() {
+      return this.game.truth === null ? null : totalThreeBV(this.game.truth);
+    }
+    startRemainingThreeBV() {
+      const truth = this.game.truth;
+      const baseline = this.game.baseline;
+      if (truth === null || baseline === null) return null;
+      const revealed = new Uint8Array(truth.grid.count);
+      for (const tile of baseline.revealed) revealed[tile.index] = 1;
+      return remainingThreeBV(truth, revealed);
+    }
+    efficiencyOf(inputs) {
+      if (inputs <= 0) return null;
+      const numerator = this.game.config.startMode === "auto" ? this.startRemainingThreeBV() : this.threeBVTotal();
+      return numerator === null ? null : numerator / inputs;
+    }
+    mineReviewSummary() {
+      const review = toGameView(this.game).mineReview;
+      if (review.length === 0 && !isFinished(this.game)) return null;
+      const count = (kind) => review.filter((cell) => cell.kind === kind).length;
+      const parts = [
+        `\uB9DE\uAC8C \uD45C\uC2DC ${count("correctFlag")}`,
+        `\uC2E4\uD328 ${count("exploded")}`,
+        `\uBBF8\uBC1C\uACAC ${count("undiscovered")}`
+      ];
+      const wrongFlags = count("wrongFlag");
+      if (wrongFlags > 0) parts.push(`\uC798\uBABB\uB41C \uAE43\uBC1C ${wrongFlags}`);
+      return parts.join(" \xB7 ");
+    }
     recordHighScore(game) {
       if (game.startedAt === null) return;
+      const remainingThreeBV2 = this.startRemainingThreeBV();
       const score = {
         wonAt: utcNowIso(),
         elapsedMs: elapsedMs(game, monotonicNow()),
@@ -2217,7 +2505,10 @@ button {
         autoStartSettings: game.config.autoStart,
         autoClicks: game.autoStart?.autoClicks.length ?? 0,
         deducedHints: game.hints.deduced,
-        rescueHints: game.hints.rescue
+        rescueHints: game.hints.rescue,
+        ...game.truth === null ? {} : { threeBV: totalThreeBV(game.truth) },
+        ...remainingThreeBV2 === null ? {} : { remainingThreeBV: remainingThreeBV2 },
+        inputs: game.inputs.total
       };
       this.highScores = rankHighScores([...this.highScores, score]);
       if (this.highScoreStorageAvailable) {
@@ -2270,18 +2561,21 @@ button {
       const selectedScores = this.highScores.filter(
         (score) => highScoreConfigKey(score) === this.highScoreConfigSelect.value
       );
+      const sort = this.highScoreSortSelect.value;
       this.renderHighScoreTrack(
         this.noRescueHighScoreList,
-        selectedScores.filter((score) => score.rescueHints === 0).slice(0, 20),
-        "\uC774 \uC124\uC815\uC5D0\uC11C \uAD6C\uC81C \uD78C\uD2B8 \uC5C6\uC774 \uC774\uAE34 \uAE30\uB85D\uC774 \uC5C6\uC2B5\uB2C8\uB2E4."
+        sortHighScores(selectedScores.filter((score) => score.rescueHints === 0), sort).slice(0, 20),
+        "\uC774 \uC124\uC815\uC5D0\uC11C \uAD6C\uC81C \uD78C\uD2B8 \uC5C6\uC774 \uC774\uAE34 \uAE30\uB85D\uC774 \uC5C6\uC2B5\uB2C8\uB2E4.",
+        sort
       );
       this.renderHighScoreTrack(
         this.rescueHighScoreList,
-        selectedScores.filter((score) => score.rescueHints > 0).slice(0, 20),
-        "\uC774 \uC124\uC815\uC5D0\uC11C \uAD6C\uC81C \uD78C\uD2B8\uB97C \uC0AC\uC6A9\uD574 \uC774\uAE34 \uAE30\uB85D\uC774 \uC5C6\uC2B5\uB2C8\uB2E4."
+        sortHighScores(selectedScores.filter((score) => score.rescueHints > 0), sort).slice(0, 20),
+        "\uC774 \uC124\uC815\uC5D0\uC11C \uAD6C\uC81C \uD78C\uD2B8\uB97C \uC0AC\uC6A9\uD574 \uC774\uAE34 \uAE30\uB85D\uC774 \uC5C6\uC2B5\uB2C8\uB2E4.",
+        sort
       );
     }
-    renderHighScoreTrack(list, scores, emptyMessage) {
+    renderHighScoreTrack(list, scores, emptyMessage, sort) {
       if (scores.length === 0) {
         const empty = document.createElement("li");
         empty.textContent = emptyMessage;
@@ -2292,10 +2586,12 @@ button {
         ...scores.map((score, index) => {
           const item = document.createElement("li");
           const heading = document.createElement("strong");
-          heading.textContent = `${index + 1}. ${formatElapsed(score.elapsedMs)}`;
+          heading.textContent = `${index + 1}. ${scoreHeading(score, sort)}`;
           const details = document.createElement("span");
           const mode = score.startMode === "auto" ? `\uC790\uB3D9 \uC2DC\uC791 K ${score.autoStartSettings?.targetSafeCount ?? "?"} / A ${score.autoStartSettings?.clickLimit ?? "?"}` : "\uD074\uB798\uC2DD";
-          details.textContent = `${score.width}\xD7${score.height} \xB7 \uC9C0\uB8B0 ${score.mines} \xB7 ${mode} \xB7 \uC790\uB3D9 \uD074\uB9AD ${score.autoClicks}\uD68C \xB7 \uD78C\uD2B8 \uCD94\uB860 ${score.deducedHints} / \uAD6C\uC81C ${score.rescueHints}`;
+          const efficiency = scoreEfficiency(score);
+          const threeBV = score.threeBV === void 0 ? "3BV \u2014" : score.startMode === "auto" && score.remainingThreeBV !== void 0 ? `3BV ${score.threeBV} (\uC794\uC5EC ${score.remainingThreeBV})` : `3BV ${score.threeBV}`;
+          details.textContent = `${score.width}\xD7${score.height} \xB7 \uC9C0\uB8B0 ${score.mines} \xB7 ${mode} \xB7 ${threeBV} \xB7 \uD6A8\uC728 ${efficiency === null ? "\u2014" : formatEfficiency(efficiency)} \xB7 \uC785\uB825 ${score.inputs ?? "\u2014"} \xB7 \uC790\uB3D9 \uD074\uB9AD ${score.autoClicks}\uD68C \xB7 \uD78C\uD2B8 \uCD94\uB860 ${score.deducedHints} / \uAD6C\uC81C ${score.rescueHints}`;
           const date = document.createElement("time");
           date.dateTime = score.wonAt;
           date.textContent = new Date(score.wonAt).toLocaleString();
@@ -2540,11 +2836,12 @@ button {
       return index;
     }
     syncTimer() {
-      if (this.game.startedAt !== null && !isFinished(this.game) && this.timer === null) {
+      const running = this.game.startedAt !== null && !isFinished(this.game) && !isPaused(this.game);
+      if (running && this.timer === null) {
         this.timer = window.setInterval(() => {
           this.renderInfo();
         }, 100);
-      } else if ((this.game.startedAt === null || isFinished(this.game)) && this.timer !== null) {
+      } else if (!running && this.timer !== null) {
         this.stopTimer();
       }
     }
@@ -2567,7 +2864,7 @@ button {
   <div class="app-shell">
     <header class="hero">
       <div>
-        <h1>\uC9C0\uB8B0\uCC3E\uAE30</h1>
+        <h1>Clue by Clue</h1>
         <p>\uC624\uD504\uB77C\uC778 \uB2E8\uC77C \uD30C\uC77C \uC9C0\uB8B0\uCC3E\uAE30. \uC790\uB3D9 \uC2DC\uC791\uACFC \uC815\uD655 CSP \uD78C\uD2B8\uB97C \uC0AC\uC6A9\uD560 \uC218 \uC788\uC2B5\uB2C8\uB2E4.</p>
       </div>
     </header>
@@ -2577,18 +2874,26 @@ button {
           <button type="button" class="button primary" id="new-game">\uC0C8 \uAC8C\uC784</button>
           <button type="button" class="button" id="hint-button" disabled>\uD78C\uD2B8</button>
           <button type="button" class="button" id="flag-button" aria-pressed="false">\uAE43\uBC1C \uBAA8\uB4DC: \uB054</button>
+          <button type="button" class="button" id="pause-button" aria-pressed="false" disabled>\uC77C\uC2DC\uC815\uC9C0</button>
           <button type="button" class="button" id="high-scores-button">\uCD5C\uACE0 \uAE30\uB85D</button>
           <span class="hint-text" id="game-meta"></span>
         </div>
         <div class="metric-strip">
           <div class="metric"><span class="label">\uC2DC\uAC04</span><span class="value" id="timer-value">00:00.0</span></div>
           <div class="metric"><span class="label">\uB0A8\uC740 \uC9C0\uB8B0(\uCD94\uC815)</span><span class="value" id="remaining-value">0</span></div>
+          <div class="metric"><span class="label">3BV</span><span class="value" id="threebv-value">\u2014</span></div>
           <div class="metric"><span class="label">\uC0C1\uD0DC</span><span class="value" id="status-value">\uB300\uAE30</span></div>
         </div>
         <p class="status-text" id="status-line" role="status" aria-live="polite"></p>
         <p class="auto-report" id="auto-start-report" role="status" aria-live="polite" hidden></p>
         <div class="board-scroll" id="board-scroll">
-          <div class="board" id="board" role="grid" aria-label="\uC9C0\uB8B0\uCC3E\uAE30 \uBCF4\uB4DC"></div>
+          <div class="board-stage">
+            <div class="board" id="board" role="grid" aria-label="\uC9C0\uB8B0\uCC3E\uAE30 \uBCF4\uB4DC"></div>
+            <div class="board-pause" id="board-pause" aria-hidden="true" hidden>
+              <strong>\uC77C\uC2DC\uC815\uC9C0</strong>
+              <span>\uBCF4\uB4DC\uB97C \uAC00\uB838\uC2B5\uB2C8\uB2E4. \uACC4\uC18D\uD558\uAE30\uB97C \uB204\uB974\uBA74 \uD0C0\uC774\uBA38\uC640 \uD310\uC774 \uC774\uC5B4\uC9D1\uB2C8\uB2E4.</span>
+            </div>
+          </div>
         </div>
         <p class="legend">\uC88C\uD074\uB9AD: \uC5F4\uAE30/\uCF54\uB4DC \xB7 \uC6B0\uD074\uB9AD \uB610\uB294 F: \uAE43\uBC1C \xB7 \uBC29\uD5A5\uD0A4: \uC774\uB3D9 \xB7 Enter/Space: \uC5F4\uAE30/\uCF54\uB4DC</p>
         <div class="result" id="result" hidden aria-live="polite">
@@ -2643,9 +2948,19 @@ button {
           <button type="button" class="button" id="high-scores-close">\uB2EB\uAE30</button>
         </div>
         <p class="hint-text" id="high-score-storage-status"></p>
-        <div class="field high-score-filter">
-          <label for="high-score-config">\uBE44\uAD50\uD560 \uBCF4\uB4DC \uC124\uC815</label>
-          <select id="high-score-config"></select>
+        <div class="inline-fields high-score-filter">
+          <div class="field">
+            <label for="high-score-config">\uBE44\uAD50\uD560 \uBCF4\uB4DC \uC124\uC815</label>
+            <select id="high-score-config"></select>
+          </div>
+          <div class="field">
+            <label for="high-score-sort">\uC815\uB82C \uAE30\uC900</label>
+            <select id="high-score-sort">
+              <option value="time">\uC2DC\uAC04 (\uBE60\uB978 \uC21C)</option>
+              <option value="threeBV">3BV (\uB192\uC740 \uC21C)</option>
+              <option value="efficiency">\uD6A8\uC728 (\uB192\uC740 \uC21C)</option>
+            </select>
+          </div>
         </div>
         <div class="high-score-tracks">
           <section class="high-score-track" aria-labelledby="no-rescue-high-scores-title">
@@ -2682,6 +2997,17 @@ button {
     const minutes = Math.floor(totalSeconds / 60);
     const seconds = totalSeconds - minutes * 60;
     return `${String(minutes).padStart(2, "0")}:${seconds.toFixed(1).padStart(4, "0")}`;
+  }
+  function formatEfficiency(ratio) {
+    return `${(ratio * 100).toFixed(1)}%`;
+  }
+  function scoreHeading(score, sort) {
+    if (sort === "threeBV") return `${score.threeBV ?? "\u2014"} 3BV`;
+    if (sort === "efficiency") {
+      const efficiency = scoreEfficiency(score);
+      return `\uD6A8\uC728 ${efficiency === null ? "\u2014" : formatEfficiency(efficiency)}`;
+    }
+    return formatElapsed(score.elapsedMs);
   }
   function describeStartReport(report) {
     const clicks = `\uC790\uB3D9 \uD074\uB9AD ${report.autoClicks.length}\uD68C \xB7 \uC5F4\uB9B0 \uCE78 ${report.openedByAuto}`;
