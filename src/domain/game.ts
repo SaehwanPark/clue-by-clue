@@ -111,6 +111,10 @@ export interface Game {
   readonly autoStart: StartReport | null;
   readonly baseline: PlayerSnapshot | null;
   readonly replayOf: string | null;
+  /** When non-null, the game is paused and board input is ignored. */
+  readonly pausedAt: number | null;
+  /** Total time already spent in completed pause periods. */
+  readonly pausedMs: number;
 }
 
 export interface CreateGameParams {
@@ -125,6 +129,13 @@ export interface PublicCell {
   readonly index: CellIndex;
   readonly state: "closed" | "flagged" | "open";
   readonly adjacent: number | null;
+}
+
+export type MineReviewKind = "correctFlag" | "exploded" | "undiscovered" | "wrongFlag";
+
+export interface MineReviewCell {
+  readonly index: CellIndex;
+  readonly kind: MineReviewKind;
 }
 
 export interface GameView {
@@ -143,6 +154,9 @@ export interface GameView {
   readonly hints: HintCounters;
   readonly startedAt: number | null;
   readonly endedAt: number | null;
+  readonly pausedAt: number | null;
+  /** Mine review is empty while the game is still running. */
+  readonly mineReview: readonly MineReviewCell[];
 }
 
 export function createGame(params: CreateGameParams): Game {
@@ -161,6 +175,8 @@ export function createGame(params: CreateGameParams): Game {
     autoStart: null,
     baseline: null,
     replayOf: params.replayOf ?? null,
+    pausedAt: null,
+    pausedMs: 0,
   } as const;
 
   if (config.startMode === "classic") {
@@ -188,8 +204,27 @@ export function createGame(params: CreateGameParams): Game {
 
 export function elapsedMs(game: Game, now: number): number {
   if (game.startedAt === null) return 0;
-  const end = game.endedAt ?? now;
-  return Math.max(0, end - game.startedAt);
+  // A paused clock freezes at pausedAt and excludes every completed pause interval.
+  const end = game.endedAt ?? game.pausedAt ?? now;
+  return Math.max(0, end - game.startedAt - game.pausedMs);
+}
+
+export function isPaused(game: Game): boolean {
+  return game.pausedAt !== null;
+}
+
+export function pauseGame(game: Game, now: number): Game {
+  if (game.status.kind !== "playing" || game.pausedAt !== null) return game;
+  return { ...game, pausedAt: now };
+}
+
+export function resumeGame(game: Game, now: number): Game {
+  if (game.status.kind !== "playing" || game.pausedAt === null) return game;
+  return {
+    ...game,
+    pausedAt: null,
+    pausedMs: game.pausedMs + Math.max(0, now - game.pausedAt),
+  };
 }
 
 export function isFinished(game: Game): boolean {
@@ -266,10 +301,41 @@ export function toGameView(game: Game): GameView {
     hints: game.hints,
     startedAt: game.startedAt,
     endedAt: game.endedAt,
+    pausedAt: game.pausedAt,
+    mineReview: ended ? mineReviewCells(game) : [],
   };
 }
 
+/**
+ * Post-game mine review. Correct flags, the mine(s) that caused a loss, and mines left
+ * unrevealed are distinct so the result view never treats every mine as the same outcome.
+ * Wrong flags on safe cells are included for the same review.
+ */
+export function mineReviewCells(game: Game): readonly MineReviewCell[] {
+  const truth = game.truth;
+  if (truth === null || !isFinished(game)) return [];
+  const exploded =
+    game.status.kind === "lost" ? new Set<number>(game.status.exploded) : new Set<number>();
+  const review: MineReviewCell[] = [];
+  for (let index = 0; index < truth.grid.count; index += 1) {
+    const cell = index as CellIndex;
+    if (truth.mines[index] === 1) {
+      if (game.flags[index] === 1) {
+        review.push({ index: cell, kind: "correctFlag" });
+      } else if (exploded.has(index)) {
+        review.push({ index: cell, kind: "exploded" });
+      } else {
+        review.push({ index: cell, kind: "undiscovered" });
+      }
+    } else if (game.flags[index] === 1) {
+      review.push({ index: cell, kind: "wrongFlag" });
+    }
+  }
+  return review;
+}
+
 export function revealTile(game: Game, coord: Coord, now: number): Game {
+  if (game.pausedAt !== null) return game;
   if (game.status.kind === "awaitingFirstReveal") {
     return firstReveal(game, coord, now);
   }
@@ -284,6 +350,7 @@ export function revealTile(game: Game, coord: Coord, now: number): Game {
 }
 
 export function toggleFlag(game: Game, coord: Coord, now: number): Game {
+  if (game.pausedAt !== null) return game;
   if (game.status.kind !== "playing" || game.truth === null) return game;
   const index = toIndex(game.truth.grid, coord);
   const counted = countInput(game, now);
@@ -301,6 +368,7 @@ export function toggleFlag(game: Game, coord: Coord, now: number): Game {
 }
 
 export function chordTile(game: Game, coord: Coord, now: number): Game {
+  if (game.pausedAt !== null) return game;
   if (game.status.kind !== "playing" || game.truth === null) return game;
   const truth = game.truth;
   const index = toIndex(truth.grid, coord);
@@ -392,6 +460,7 @@ export function applyHintReveal(
   now: number,
   kind: "deduced" | "rescue",
 ): Game {
+  if (game.pausedAt !== null) return game;
   if (game.status.kind !== "playing" || game.truth === null) return game;
   const truth = game.truth;
   const index = toIndex(truth.grid, coord);

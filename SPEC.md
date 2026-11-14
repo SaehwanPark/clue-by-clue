@@ -38,42 +38,35 @@ or network access.
 - Automatic start is not a no-guess guarantee. A no-guess generator remains deferred until generation cost and bounded stop behavior are measured.
 - `npm run benchmark:solver` measures exact-solver completion and eligible partial proofs on fixed-seed expert and 1,200-cell board snapshots. Results and sampling limits are recorded in `docs/VERIFICATION.md`; no solver budget change was warranted by this sample.
 
-## Active target — GitHub issue #8 feedback
+## Released v0.2.0 — GitHub issue #10
 
-`v0.1.1` is a patch release that fixes the following without changing game rules:
+`v0.2.0` adds the following game-experience features without changing reveal, flag, chord, hint, or
+auto-start rules:
 
-- High-score loading accepts every finite non-negative `elapsedMs` value, including the fractional
-  milliseconds produced by `performance.now()`. A single stored fractional score must not invalidate
-  the whole score document.
-- The development dependency graph uses one esbuild version compatible with Vite, so a clean
-  `npm ci` installs without extra flags and `npm run build` regenerates `dist/minesweeper.html`.
-  CI runs the same sequence from installation to the single-file build.
-- Narrow screens keep a readable minimum cell size of 24 CSS px. Larger boards scroll inside the
-  board region instead of shrinking cells below that floor.
-- Flag mode is disabled outside active play, including before a classic board has received its
-  first reveal. This matches the existing rule that flags and hints are unavailable before that
-  reveal, and avoids a control that says flag mode is on while taps still open cells.
-- The release scope below states which specification items ship in `v0.1.1` and which are deferred.
-  The canonical specification remains the target contract.
+- The product title is **Clue by Clue** in the page title and main heading.
+- Total 3BV is computed when a board exists and is shown in the metric strip. Classic boards show
+  `—` until the first reveal generates the board. Remaining 3BV at handoff is also recorded.
+- Timed wins store total 3BV, remaining 3BV, and player input count. Efficiency is `3BV / inputs`
+  for classic wins and `remaining 3BV / inputs` for automatic-start wins.
+- The high-score dialog can sort each comparison track by elapsed time, 3BV, or efficiency without
+  mixing different board settings or rescue/no-rescue tracks.
+- The post-game result distinguishes correctly flagged mines, exploded mines, undiscovered mines,
+  and wrong flags on safe cells.
+- An explicit pause freezes the monotonic timer, ignores board input, and covers the entire board
+  with an opaque overlay so pause cannot be used to study the position. Paused intervals are
+  excluded from elapsed time and are not counted as player inputs.
 
-### Release scope and deferred MVP items
+### Deferred MVP items
 
-The shipped `v0.1.1` artifact contains the local high-score list ranked by elapsed time and hint
-usage, together with the board, auto-start, hint, and Worker behavior already delivered in
-`v0.1.0`. The following MVP specification items are explicitly not connected yet:
+The following MVP specification items are still not connected:
 
-- 3BV, remaining 3BV, efficiency, and 3BV/s metrics.
 - Post-game baseline logical analysis and per-cell diagnostics.
 - Portable victory-record JSON import/export.
 - Replay from the same seed and start descriptor.
 
-Planned order:
-
-- `v0.2.0` — replay the same board and handoff state, then portable victory-record JSON
-  import/export. Replay reproduces the board and start state; it never reruns auto-start search.
-  Work starts by separating score UI and game-progress orchestration from `ui/app.ts`.
-- A later feature release — 3BV/efficiency and post-game logical analysis, after replay and
-  portable records establish the record and version contracts they depend on.
+Planned order: portable victory records and replay in a later feature release, followed by
+post-game baseline analysis. Replay reproduces the board and start state; it never reruns auto-start
+search.
 
 ## Non-goals
 

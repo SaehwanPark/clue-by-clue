@@ -65,6 +65,8 @@ export function playingGame(
     autoStart: null,
     baseline: null,
     replayOf: null,
+    pausedAt: null,
+    pausedMs: 0,
     ...overrides,
   };
 }

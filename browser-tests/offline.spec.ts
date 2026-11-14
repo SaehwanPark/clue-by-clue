@@ -264,6 +264,103 @@ test("shows local high scores after a human victory", async ({ page }) => {
   }
 });
 
+test("uses the Clue by Clue title and shows 3BV for generated boards", async ({ page }) => {
+  await page.goto(pathToFileURL(resolve("dist/minesweeper.html")).href);
+  await expect(page).toHaveTitle(/Clue by Clue/);
+  await expect(page.locator("h1")).toHaveText("Clue by Clue");
+  await expect(page.locator("#auto-start-report")).toContainText("자동 시작:", { timeout: 30_000 });
+  await expect(page.locator("#threebv-value")).toHaveText(/^[1-9]\d*$/);
+
+  await page.locator("#difficulty").selectOption("custom");
+  await page.locator("#custom-width").fill("3");
+  await page.locator("#custom-height").fill("3");
+  await page.locator("#custom-mines").fill("1");
+  await page.locator("#auto-start-enabled").uncheck();
+  await page.locator("#new-game").click();
+  await expect(page.locator("#status-value")).toHaveText("첫 공개 대기");
+  await expect(page.locator("#threebv-value")).toHaveText("—");
+
+  await page.locator(".cell").nth(4).click();
+  await expect(page.locator("#status-value")).toHaveText("진행 중");
+  await expect(page.locator("#threebv-value")).toHaveText(/^[1-9]\d*$/);
+});
+
+test("pauses the clock and fully covers the board until resumed", async ({ page }) => {
+  await page.goto(pathToFileURL(resolve("dist/minesweeper.html")).href);
+  await expect(page.locator("#auto-start-report")).toContainText("자동 시작:", { timeout: 30_000 });
+
+  await page.locator("#difficulty").selectOption("custom");
+  await page.locator("#custom-width").fill("3");
+  await page.locator("#custom-height").fill("3");
+  await page.locator("#custom-mines").fill("1");
+  await page.locator("#auto-start-enabled").uncheck();
+  await page.locator("#new-game").click();
+  await page.locator(".cell").nth(4).click();
+  await expect(page.locator("#status-value")).toHaveText("진행 중");
+  await expect.poll(() => page.locator("#timer-value").textContent()).not.toBe("00:00.0");
+
+  await page.locator("#pause-button").click();
+  await expect(page.locator("#status-value")).toHaveText("일시정지");
+  await expect(page.locator("#pause-button")).toHaveText("계속하기");
+  await expect(page.locator("#board-pause")).toBeVisible();
+  await expect(page.locator(".cell").first()).toHaveAttribute("aria-disabled", "true");
+
+  const coverage = await page.evaluate(() => {
+    const board = document.querySelector<HTMLElement>("#board");
+    const overlay = document.querySelector<HTMLElement>("#board-pause");
+    if (board === null || overlay === null) throw new Error("missing board or pause overlay");
+    const boardBox = board.getBoundingClientRect();
+    const overlayBox = overlay.getBoundingClientRect();
+    return {
+      width: overlayBox.width >= boardBox.width,
+      height: overlayBox.height >= boardBox.height,
+    };
+  });
+  expect(coverage).toEqual({ width: true, height: true });
+  // Pausing must also hide the board from assistive tech, or the position could be read while
+  // the clock is stopped.
+  await expect(page.locator("#board")).toHaveAttribute("aria-hidden", "true");
+  await expect(page.locator("#board")).toHaveAttribute("inert", "");
+
+  const frozen = await page.locator("#timer-value").textContent();
+  await page.waitForTimeout(450);
+  await expect(page.locator("#timer-value")).toHaveText(frozen ?? "");
+
+  await page.locator("#pause-button").click();
+  await expect(page.locator("#status-value")).toHaveText("진행 중");
+  await expect(page.locator("#board-pause")).toBeHidden();
+  await expect(page.locator("#board")).not.toHaveAttribute("aria-hidden", "true");
+  await expect(page.locator("#board")).not.toHaveAttribute("inert", "");
+  await expect.poll(() => page.locator("#timer-value").textContent()).not.toBe(frozen);
+});
+
+test("summarizes undiscovered mines and sorts high scores by 3BV and efficiency", async ({ page }) => {
+  await page.goto(pathToFileURL(resolve("dist/minesweeper.html")).href);
+  await expect(page.locator("#auto-start-report")).toContainText("자동 시작:", { timeout: 30_000 });
+
+  // A 2x2 board with three mines has one safe cell, so the first reveal wins immediately and the
+  // three unrevealed mines are all reported as undiscovered.
+  await page.locator("#difficulty").selectOption("custom");
+  await page.locator("#custom-width").fill("2");
+  await page.locator("#custom-height").fill("2");
+  await page.locator("#custom-mines").fill("3");
+  await page.locator("#auto-start-enabled").uncheck();
+  await page.locator("#new-game").click();
+  await page.locator(".cell").first().click();
+  await expect(page.locator("#result-title")).toHaveText("승리");
+  await expect(page.locator("#result-stats")).toContainText("맞게 표시 0 · 실패 0 · 미발견 3");
+
+  await page.locator("#high-scores-button").click();
+  const score = page.locator("#no-rescue-high-score-list li").first();
+  await expect(score).toContainText("3BV 1");
+  await expect(score).toContainText("효율 100.0%");
+
+  await page.locator("#high-score-sort").selectOption("threeBV");
+  await expect(score.locator("strong")).toHaveText("1. 1 3BV");
+  await page.locator("#high-score-sort").selectOption("efficiency");
+  await expect(score.locator("strong")).toHaveText("1. 효율 100.0%");
+});
+
 test("does not record a hint-only victory without a timed player move", async ({ page }) => {
   await page.goto(pathToFileURL(resolve("dist/minesweeper.html")).href);
   await expect(page.locator("#auto-start-report")).toContainText("자동 시작:", { timeout: 30_000 });

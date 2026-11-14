@@ -43,6 +43,50 @@ export interface HighScore {
   readonly autoClicks: number;
   readonly deducedHints: number;
   readonly rescueHints: number;
+  /** Added in v0.2.0. Older records remain loadable with these fields absent. */
+  readonly threeBV?: number;
+  readonly remainingThreeBV?: number;
+  /** Player board inputs used as the efficiency denominator. */
+  readonly inputs?: number;
+}
+
+export type HighScoreSort = "time" | "threeBV" | "efficiency";
+
+/**
+ * Efficiency is 3BV per player input. Auto-start wins use the remaining 3BV at handoff, matching
+ * the specification's separation of standard and automatic-start efficiency. Any applied hint
+ * (deduced or rescue) disqualifies the win from efficiency, so hint-assisted wins report `null`
+ * instead of competing on a metric they did not earn.
+ */
+export function scoreEfficiency(score: HighScore): number | null {
+  if (score.deducedHints > 0 || score.rescueHints > 0) return null;
+  const numerator =
+    score.startMode === "auto" ? score.remainingThreeBV ?? score.threeBV : score.threeBV;
+  if (numerator === undefined || score.inputs === undefined || score.inputs <= 0) return null;
+  return numerator / score.inputs;
+}
+
+export function sortHighScores(scores: readonly HighScore[], sort: HighScoreSort): HighScore[] {
+  return [...scores].sort((left, right) => {
+    if (sort === "threeBV") {
+      return (
+        (right.threeBV ?? -1) - (left.threeBV ?? -1) ||
+        left.elapsedMs - right.elapsedMs ||
+        left.wonAt.localeCompare(right.wonAt)
+      );
+    }
+    if (sort === "efficiency") {
+      const leftEfficiency = scoreEfficiency(left);
+      const rightEfficiency = scoreEfficiency(right);
+      return (
+        (rightEfficiency ?? Number.NEGATIVE_INFINITY) -
+          (leftEfficiency ?? Number.NEGATIVE_INFINITY) ||
+        left.elapsedMs - right.elapsedMs ||
+        left.wonAt.localeCompare(right.wonAt)
+      );
+    }
+    return left.elapsedMs - right.elapsedMs || left.wonAt.localeCompare(right.wonAt);
+  });
 }
 
 export type HighScoreStorage = Pick<Storage, "getItem" | "setItem">;
@@ -146,8 +190,15 @@ function isHighScore(value: unknown): value is HighScore {
     isValidAutoStartSettings(score) &&
     isNonNegativeInteger(score.autoClicks) &&
     isNonNegativeInteger(score.deducedHints) &&
-    isNonNegativeInteger(score.rescueHints)
+    isNonNegativeInteger(score.rescueHints) &&
+    isOptionalNonNegativeInteger(score.threeBV) &&
+    isOptionalNonNegativeInteger(score.remainingThreeBV) &&
+    isOptionalNonNegativeInteger(score.inputs)
   );
+}
+
+function isOptionalNonNegativeInteger(value: unknown): boolean {
+  return value === undefined || isNonNegativeInteger(value);
 }
 
 function isValidAutoStartSettings(score: Record<string, unknown>): boolean {

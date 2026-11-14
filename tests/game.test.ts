@@ -6,14 +6,18 @@ import {
   chordTile,
   createGame,
   elapsedMs,
+  isPaused,
+  mineReviewCells,
+  pauseGame,
   primaryAction,
+  resumeGame,
   revealTile,
   toggleFlag,
   toGameView,
   type GameConfig,
   type StartReport,
 } from "../src/domain/game.js";
-import { boardFromMines, coord, playingGame } from "./helpers.js";
+import { boardFromMines, coord, index, playingGame } from "./helpers.js";
 
 const CLASSIC: GameConfig = {
   width: 9,
@@ -280,6 +284,51 @@ describe("automatic start transitions", () => {
     const playerMove = toggleFlag(playing, coord(closedIndex, truth.grid.width), 5000);
     expect(playerMove.startedAt).toBe(5000);
     expect(elapsedMs(playerMove, 6500)).toBe(1500);
+  });
+});
+
+describe("pause and mine review", () => {
+  it("freezes elapsed time and ignores board input while paused", () => {
+    const truth = boardFromMines(3, 3, [8]);
+    const game = playingGame(truth, [], [], { startedAt: 1000 });
+    const paused = pauseGame(game, 1500);
+    expect(isPaused(paused)).toBe(true);
+    expect(elapsedMs(paused, 9999)).toBe(500);
+    expect(revealTile(paused, coord(0, 3), 1600)).toBe(paused);
+    expect(toggleFlag(paused, coord(1, 3), 1600)).toBe(paused);
+
+    const resumed = resumeGame(paused, 2500);
+    expect(isPaused(resumed)).toBe(false);
+    expect(resumed.pausedMs).toBe(1000);
+    expect(elapsedMs(resumed, 3000)).toBe(1000);
+  });
+
+  it("does not pause a finished game", () => {
+    const truth = boardFromMines(3, 3, [8]);
+    const won = revealTile(playingGame(truth), coord(0, 3), 100);
+    expect(won.status.kind).toBe("won");
+    expect(pauseGame(won, 200)).toBe(won);
+  });
+
+  it("separates correct flags, exploded mines, undiscovered mines, and wrong flags", () => {
+    const truth = boardFromMines(3, 3, [0, 4, 8]);
+    const game = playingGame(truth, [], [0, 1]);
+    const lost = revealTile(game, coord(8, 3), 400);
+    expect(lost.status.kind).toBe("lost");
+    const review = new Map(mineReviewCells(lost).map((cell) => [cell.index, cell.kind]));
+
+    expect(review.get(index(0, 0, 3))).toBe("correctFlag");
+    expect(review.get(index(2, 2, 3))).toBe("exploded");
+    expect(review.get(index(1, 1, 3))).toBe("undiscovered");
+    expect(review.get(index(0, 1, 3))).toBe("wrongFlag");
+  });
+
+  it("does not expose the mine review before the game ends", () => {
+    const truth = boardFromMines(3, 3, [8]);
+    const game = playingGame(truth, [], [8]);
+    expect(toGameView(game).mineReview).toEqual([]);
+    const won = revealTile(game, coord(0, 3), 100);
+    expect(toGameView(won).mineReview).toEqual([{ index: 8, kind: "correctFlag" }]);
   });
 });
 
