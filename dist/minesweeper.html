@@ -1393,6 +1393,7 @@ button {
     ]);
   }
   function scoreEfficiency(score) {
+    if (score.deducedHints > 0 || score.rescueHints > 0) return null;
     const numerator = score.startMode === "auto" ? score.remainingThreeBV ?? score.threeBV : score.threeBV;
     if (numerator === void 0 || score.inputs === void 0 || score.inputs <= 0) return null;
     return numerator / score.inputs;
@@ -2194,6 +2195,8 @@ button {
       }
       this.pauseOverlay.hidden = !paused;
       this.pauseOverlay.setAttribute("aria-hidden", String(!paused));
+      this.board.inert = paused;
+      this.board.setAttribute("aria-hidden", String(paused));
     }
     togglePause() {
       if (this.game.status.kind !== "playing") return;
@@ -2475,7 +2478,7 @@ button {
       return remainingThreeBV(truth, revealed);
     }
     efficiencyOf(inputs) {
-      if (inputs <= 0) return null;
+      if (inputs <= 0 || this.game.hints.deduced > 0 || this.game.hints.rescue > 0) return null;
       const numerator = this.game.config.startMode === "auto" ? this.startRemainingThreeBV() : this.threeBVTotal();
       return numerator === null ? null : numerator / inputs;
     }

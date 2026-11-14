@@ -405,6 +405,11 @@ export class MinesweeperApp {
     }
     this.pauseOverlay.hidden = !paused;
     this.pauseOverlay.setAttribute("aria-hidden", String(!paused));
+    // The overlay hides the board visually, but the cells would still expose their open/flagged
+    // state through the accessibility tree. Making the board inert keeps pause from being a way to
+    // read the position with a screen reader while the clock is stopped.
+    this.board.inert = paused;
+    this.board.setAttribute("aria-hidden", String(paused));
   }
 
   private togglePause(): void {
@@ -730,7 +735,8 @@ export class MinesweeperApp {
   }
 
   private efficiencyOf(inputs: number): number | null {
-    if (inputs <= 0) return null;
+    // Applied hints disqualify a win from efficiency, matching the high-score metric contract.
+    if (inputs <= 0 || this.game.hints.deduced > 0 || this.game.hints.rescue > 0) return null;
     const numerator =
       this.game.config.startMode === "auto" ? this.startRemainingThreeBV() : this.threeBVTotal();
     return numerator === null ? null : numerator / inputs;

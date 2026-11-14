@@ -17,8 +17,10 @@ semantic versioning for rules, metrics, generator, and solver contracts.
   mines, and wrong flags on safe cells. The result panel shows counts and the board uses distinct
   styles for each category.
 - Added an explicit pause for active games. It freezes the monotonic timer, ignores board input,
-  disables hints, and covers the entire board with an opaque overlay so the position cannot be
-  studied while the clock is stopped.
+  disables hints, hides the board from assistive tech, and covers the entire board with an opaque
+  overlay so the position cannot be studied while the clock is stopped.
+- Efficiency is withheld from wins that applied a deduced or rescue hint, and such wins cannot rank
+  on the efficiency sort, matching the metric contract.
 - Added unit coverage for 3BV, remaining 3BV, pause elapsed time, mine review, efficiency, and
   high-score sorting, plus browser regressions for the title, 3BV display, pause coverage, mine
   review, and sorting.

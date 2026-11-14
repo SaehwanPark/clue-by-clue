@@ -54,9 +54,12 @@ export type HighScoreSort = "time" | "threeBV" | "efficiency";
 
 /**
  * Efficiency is 3BV per player input. Auto-start wins use the remaining 3BV at handoff, matching
- * the specification's separation of standard and automatic-start efficiency.
+ * the specification's separation of standard and automatic-start efficiency. Any applied hint
+ * (deduced or rescue) disqualifies the win from efficiency, so hint-assisted wins report `null`
+ * instead of competing on a metric they did not earn.
  */
 export function scoreEfficiency(score: HighScore): number | null {
+  if (score.deducedHints > 0 || score.rescueHints > 0) return null;
   const numerator =
     score.startMode === "auto" ? score.remainingThreeBV ?? score.threeBV : score.threeBV;
   if (numerator === undefined || score.inputs === undefined || score.inputs <= 0) return null;

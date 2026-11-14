@@ -317,6 +317,10 @@ test("pauses the clock and fully covers the board until resumed", async ({ page 
     };
   });
   expect(coverage).toEqual({ width: true, height: true });
+  // Pausing must also hide the board from assistive tech, or the position could be read while
+  // the clock is stopped.
+  await expect(page.locator("#board")).toHaveAttribute("aria-hidden", "true");
+  await expect(page.locator("#board")).toHaveAttribute("inert", "");
 
   const frozen = await page.locator("#timer-value").textContent();
   await page.waitForTimeout(450);
@@ -325,6 +329,8 @@ test("pauses the clock and fully covers the board until resumed", async ({ page 
   await page.locator("#pause-button").click();
   await expect(page.locator("#status-value")).toHaveText("진행 중");
   await expect(page.locator("#board-pause")).toBeHidden();
+  await expect(page.locator("#board")).not.toHaveAttribute("aria-hidden", "true");
+  await expect(page.locator("#board")).not.toHaveAttribute("inert", "");
   await expect.poll(() => page.locator("#timer-value").textContent()).not.toBe(frozen);
 });
 

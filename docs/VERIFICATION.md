@@ -27,7 +27,8 @@ hint-only untimed victory, no external requests, and no page or console errors.
 - Unit tests cover hand-checked 3BV cases: an all-number board, a single zero region, two separated
   zero regions with isolated numbers, remaining 3BV after a zero expansion, and a fully opened
   board. Efficiency tests cover the total-3BV classic path, the remaining-3BV auto-start path, zero
-  denominators, and missing legacy fields.
+  denominators, and missing legacy fields. Efficiency is withheld (`null`) from wins that applied a
+  deduced or rescue hint, matching the metric contract.
 - High-score tests cover optional 3BV/remaining-3BV/input persistence, rejection of invalid metric
   values, and time/3BV/efficiency sorting without mutating the stored fallback order.
 - Game tests cover pause freezing elapsed time, ignoring reveal and flag input while paused,
@@ -35,9 +36,9 @@ hint-only untimed victory, no external requests, and no page or console errors.
   post-game mine-review categories.
 - Browser regressions verify the Clue by Clue page title and heading, total 3BV after board
   generation, `—` before the classic first reveal, a frozen timer while paused, an overlay at least
-  as large as the board, resumed play, the undiscovered-mine result summary, and high-score sorting
-  by 3BV and efficiency.
-- `npm run typecheck`, `npm test` (114 tests), `npm run build`, and `npm run test:browser` (8 tests)
+  as large as the board, the board hidden from assistive tech while paused and restored on resume,
+  resumed play, the undiscovered-mine result summary, and high-score sorting by 3BV and efficiency.
+- `npm run typecheck`, `npm test` (115 tests), `npm run build`, and `npm run test:browser` (8 tests)
   pass locally on the generated `file://` artifact.
 
 ## Issue #8 verification
