@@ -20,6 +20,8 @@ assist ----> app/controller ----> adapters/worker, storage
   access is limited to auto safe selection, rescue selection, initial reveal, and post-game
   analysis.
 - `metrics` owns 3BV, remaining 3BV, counters, baseline analysis, and victory record projection.
+  `metrics/threeBV` counts connected zero regions and safe numbers that touch no zero; it consumes
+  board truth only through the domain board type and never exposes hidden positions to the UI.
 - `app` coordinates pure transitions with effects: monotonic time, seed/PRNG streams, storage,
   Worker requests, and stale-result checks.
 - `adapters` and `ui` own browser and DOM boundaries. Inputs crossing those boundaries are
@@ -32,7 +34,9 @@ assist ----> app/controller ----> adapters/worker, storage
 `won`, `lost`, `autoCleared`. Truth exists only after a board is fixed. Public snapshots are
 constructed from revealed tiles, flags, and total mine count. `startedAt` remains null through
 automatic preparation and handoff; the first human board input starts the monotonic timer.
-Automated reveals and hints do not start it.
+Automated reveals and hints do not start it. `pausedAt` and `pausedMs` freeze elapsed time and
+reject board input while paused; the UI covers the whole board instead of leaving the position
+visible.
 
 The shared `revealCells` engine is iterative, marks visited tiles, never opens or passes through
 flags, and is used by player reveals, chords, auto-start, hints, and analysis.

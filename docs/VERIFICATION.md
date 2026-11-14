@@ -3,12 +3,12 @@
 ## Checks
 
 - `npm run typecheck` — pass.
-- `npm test` — pass (11 files, 101 tests).
+- `npm test` — pass (12 files, 114 tests).
 - `npm run benchmark:solver` — pass; 144 deterministic snapshots measured (see the issue #6
   results below).
-- `npm run build` — pass; generated `dist/minesweeper.html` (131,779 bytes). No external URLs,
+- `npm run build` — pass; generated `dist/minesweeper.html` (146,100 bytes). No external URLs,
   script/style references, or imports were found in the artifact.
-- `npm run test:browser` — pass (5 Playwright smoke tests) against the generated artifact opened
+- `npm run test:browser` — pass (8 Playwright smoke tests) against the generated artifact opened
   directly from `file://` with the Playwright-managed Chromium build.
 - Clean install — `npm ci` without flags passed in a fresh directory with npm 11.21.2 and npm
   12.2.2. `npm ls esbuild` resolves one 0.28.2 used by both the root build and Vite.
@@ -21,6 +21,24 @@ mine-truth isolation, a local score after a timed human victory, board-configura
 separate rescue/no-rescue score tracks, reload persistence, flag mode disabled before the classic
 first reveal, a multi-input victory with fractional elapsed time surviving reload, exclusion of a
 hint-only untimed victory, no external requests, and no page or console errors.
+
+## Issue #10 verification
+
+- Unit tests cover hand-checked 3BV cases: an all-number board, a single zero region, two separated
+  zero regions with isolated numbers, remaining 3BV after a zero expansion, and a fully opened
+  board. Efficiency tests cover the total-3BV classic path, the remaining-3BV auto-start path, zero
+  denominators, and missing legacy fields.
+- High-score tests cover optional 3BV/remaining-3BV/input persistence, rejection of invalid metric
+  values, and time/3BV/efficiency sorting without mutating the stored fallback order.
+- Game tests cover pause freezing elapsed time, ignoring reveal and flag input while paused,
+  excluding completed pause intervals after resume, refusing to pause a finished game, and the four
+  post-game mine-review categories.
+- Browser regressions verify the Clue by Clue page title and heading, total 3BV after board
+  generation, `—` before the classic first reveal, a frozen timer while paused, an overlay at least
+  as large as the board, resumed play, the undiscovered-mine result summary, and high-score sorting
+  by 3BV and efficiency.
+- `npm run typecheck`, `npm test` (114 tests), `npm run build`, and `npm run test:browser` (8 tests)
+  pass locally on the generated `file://` artifact.
 
 ## Issue #8 verification
 
@@ -39,9 +57,9 @@ hint-only untimed victory, no external requests, and no page or console errors.
 - `npm ci` and `npm run build` were rerun after updating the lockfile. The GitHub Actions CI runs
   on PR #9 passed the workflow sequence on Node 24: `npm ci` without flags, typecheck, 101 tests,
   build, and artifact upload.
-- 3BV/efficiency, post-game logical analysis, portable victory-record JSON import/export, and replay
-  from the same start descriptor are not implemented in `v0.1.1`. Their planned order is recorded in
-  `SPEC.md`; `v0.2.0` targets replay and portable records first.
+- Post-game logical analysis, portable victory-record JSON import/export, and replay from the same
+  start descriptor are not implemented. Their planned order is recorded in `SPEC.md`; `v0.2.0`
+  added the issue #10 metrics, high-score sorting, mine review, and pause features.
 
 ## Issue #6 solver benchmark
 
@@ -70,5 +88,5 @@ No budget or solver strategy change was made from this limited sample.
 - Playwright 1.65.0, Node.js 26.5.0, npm 12.2.2.
 - Headless Chromium revision 1254, Chrome for Testing 158.0.8127.18, on macOS arm64.
 - Firefox was not installed, so cross-browser behavior is not verified here.
-- Portable victory-record JSON import/export and replay are not implemented in `v0.1.1`, so their
+- Portable victory-record JSON import/export and replay are not implemented in `v0.2.0`, so their
   round-trip behavior is not verified.

@@ -3,6 +3,32 @@
 All notable changes are recorded here. The format follows Keep a Changelog and the project uses
 semantic versioning for rules, metrics, generator, and solver contracts.
 
+## [0.2.0] - 2026-11-14
+
+### Added
+
+- Applied the product title **Clue by Clue** to the page title and main heading.
+- Added total 3BV to the game metrics and recorded total and remaining 3BV with timed wins.
+- Added efficiency (`3BV / player inputs`) to high scores. Automatic-start wins use the remaining
+  3BV at handoff as the numerator.
+- Added high-score view sorting by elapsed time, 3BV, or efficiency without mixing board, start, or
+  rescue tracks.
+- Added post-game mine review that separates correctly flagged mines, exploded mines, undiscovered
+  mines, and wrong flags on safe cells. The result panel shows counts and the board uses distinct
+  styles for each category.
+- Added an explicit pause for active games. It freezes the monotonic timer, ignores board input,
+  disables hints, and covers the entire board with an opaque overlay so the position cannot be
+  studied while the clock is stopped.
+- Added unit coverage for 3BV, remaining 3BV, pause elapsed time, mine review, efficiency, and
+  high-score sorting, plus browser regressions for the title, 3BV display, pause coverage, mine
+  review, and sorting.
+
+### Changed
+
+- Updated `SPEC.md`, the implementation specification, README, and verification notes for the
+  `v0.2.0` feature release. Portable victory records, replay, and post-game baseline analysis
+  remain deferred.
+
 ## [0.1.1] - 2026-11-14
 
 ### Fixed

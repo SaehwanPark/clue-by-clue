@@ -17,7 +17,7 @@ import {
   type GameConfig,
   type StartReport,
 } from "../src/domain/game.js";
-import { boardFromMines, coord, playingGame } from "./helpers.js";
+import { boardFromMines, coord, index, playingGame } from "./helpers.js";
 
 const CLASSIC: GameConfig = {
   width: 9,
@@ -317,10 +317,10 @@ describe("pause and mine review", () => {
     expect(lost.status.kind).toBe("lost");
     const review = new Map(mineReviewCells(lost).map((cell) => [cell.index, cell.kind]));
 
-    expect(review.get(0)).toBe("correctFlag");
-    expect(review.get(8)).toBe("exploded");
-    expect(review.get(4)).toBe("undiscovered");
-    expect(review.get(1)).toBe("wrongFlag");
+    expect(review.get(index(0, 0, 3))).toBe("correctFlag");
+    expect(review.get(index(2, 2, 3))).toBe("exploded");
+    expect(review.get(index(1, 1, 3))).toBe("undiscovered");
+    expect(review.get(index(0, 1, 3))).toBe("wrongFlag");
   });
 
   it("does not expose the mine review before the game ends", () => {
