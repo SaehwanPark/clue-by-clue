@@ -228,7 +228,7 @@ describe("local high scores", () => {
     expect(scoreEfficiency(highScore(1, "2026-01-01T00:00:00.000Z"))).toBeNull();
   });
 
-  it("withholds efficiency from wins that used any applied hint", () => {
+  it("shows calculated efficiency for hint-assisted wins while keeping hint counts in the score", () => {
     const auto = {
       ...highScore(1000, "2026-01-01T00:00:00.000Z"),
       threeBV: 100,
@@ -236,8 +236,8 @@ describe("local high scores", () => {
       inputs: 20,
     };
 
-    expect(scoreEfficiency({ ...auto, deducedHints: 1 })).toBeNull();
-    expect(scoreEfficiency({ ...auto, rescueHints: 1 })).toBeNull();
+    expect(scoreEfficiency({ ...auto, deducedHints: 1 })).toBe(2);
+    expect(scoreEfficiency({ ...auto, rescueHints: 1 })).toBe(2);
   });
 
   it("sorts by time, 3BV, or efficiency without changing the stored order", () => {

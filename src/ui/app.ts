@@ -38,6 +38,7 @@ import { eligibleCandidates } from "../assist/candidates.js";
 import { runAutoStart } from "../assist/autostart.js";
 import { solverInputFromSnapshot } from "../solver/snapshot.js";
 import type { SolveResult } from "../solver/types.js";
+import { buildHintExplanation, type HintExplanation } from "./hintExplanation.js";
 import {
   DEFAULT_SETTINGS,
   PRESETS,
@@ -47,6 +48,8 @@ import {
   type UserSettings,
 } from "../settings.js";
 import { createGameId, createSeed, monotonicNow, utcNowIso } from "../app/effects.js";
+import { TileSound } from "./tileSound.js";
+import { translate, type Language, type MessageId } from "./i18n.js";
 
 type Tone = "neutral" | "success" | "warning" | "error";
 
@@ -66,6 +69,7 @@ const MAX_CELL_SIZE = 30;
 const MIN_CELL_SIZE = 24;
 
 export class MinesweeperApp {
+  private language: Language = "ko";
   private settings: UserSettings = { ...DEFAULT_SETTINGS };
   private game: Game;
   private focusedIndex = 0;
@@ -77,7 +81,11 @@ export class MinesweeperApp {
   private autoRequest: AbortController | null = null;
   private autoStartPending = false;
   private autoStartClicks = 0;
+  private readonly tileSound = new TileSound();
+  private soundEnabled = true;
   private hintedIndex: number | null = null;
+  private hintRelatedIndices: ReadonlySet<number> = new Set();
+  private hintExplanation: HintExplanation | null = null;
   private requestSequence = 0;
   private readonly solver = createSolverClient(SOLVER_WORKER_SOURCE);
   private readonly root: HTMLElement;
@@ -104,6 +112,11 @@ export class MinesweeperApp {
   private highScoreStorageAvailable = true;
   private readonly boardResizeObserver: ResizeObserver;
   private readonly hintButton: HTMLButtonElement;
+  private readonly soundButton: HTMLButtonElement;
+  private readonly languageSelect: HTMLSelectElement;
+  private readonly hintExplanationPanel: HTMLElement;
+  private readonly hintExplanationSummary: HTMLElement;
+  private readonly hintExplanationClues: HTMLElement;
   private readonly flagButton: HTMLButtonElement;
   private readonly pauseButton: HTMLButtonElement;
   private readonly pauseOverlay: HTMLElement;
@@ -114,6 +127,7 @@ export class MinesweeperApp {
 
   constructor(root: HTMLElement) {
     this.root = root;
+    this.language = loadLanguagePreference();
     this.root.innerHTML = LAYOUT;
     this.board = mustQuery<HTMLElement>(this.root, "#board");
     this.boardScroll = mustQuery<HTMLElement>(this.root, "#board-scroll");
@@ -139,6 +153,11 @@ export class MinesweeperApp {
     this.resultTitle = mustQuery(this.root, "#result-title");
     this.resultStats = mustQuery(this.root, "#result-stats");
     this.hintButton = mustQuery(this.root, "#hint-button");
+    this.soundButton = mustQuery(this.root, "#sound-button");
+    this.languageSelect = mustQuery(this.root, "#language-select");
+    this.hintExplanationPanel = mustQuery(this.root, "#hint-explanation");
+    this.hintExplanationSummary = mustQuery(this.root, "#hint-explanation-summary");
+    this.hintExplanationClues = mustQuery(this.root, "#hint-explanation-clues");
     this.flagButton = mustQuery(this.root, "#flag-button");
     this.pauseButton = mustQuery(this.root, "#pause-button");
     this.pauseOverlay = mustQuery(this.root, "#board-pause");
@@ -149,6 +168,7 @@ export class MinesweeperApp {
     this.syncSettingsForm();
     this.game = this.makeGame(this.defaultConfig());
     this.bindControls();
+    this.applyStaticTranslations();
     this.buildBoard();
     this.boardResizeObserver.observe(this.boardScroll);
     this.render();
@@ -156,8 +176,36 @@ export class MinesweeperApp {
     this.beginAutoStart();
   }
 
+  private t(id: MessageId, values: Readonly<Record<string, string | number>> = {}): string {
+    return translate(this.language, id, values);
+  }
+
+  private applyStaticTranslations(): void {
+    this.languageSelect.value = this.language;
+    document.documentElement.lang = this.language;
+    document.title = this.t("page.title");
+    for (const element of this.root.querySelectorAll<HTMLElement>("[data-i18n]")) {
+      const id = element.dataset.i18n as MessageId | undefined;
+      if (id !== undefined) element.textContent = this.t(id);
+    }
+    for (const element of this.root.querySelectorAll<HTMLElement>("[data-i18n-aria-label]")) {
+      const id = element.dataset.i18nAriaLabel as MessageId | undefined;
+      if (id !== undefined) element.setAttribute("aria-label", this.t(id));
+    }
+  }
+
+  private setLanguage(language: Language): void {
+    if (this.language === language) return;
+    this.language = language;
+    this.notice = null;
+    saveLanguagePreference(language);
+    this.applyStaticTranslations();
+    this.render();
+    if (this.highScoreDialog.open) this.renderHighScores();
+  }
+
   private defaultConfig(): GameConfig {
-    const validation = validateSettings(this.settings);
+    const validation = validateSettings(this.settings, this.language);
     if (!validation.ok) {
       throw new Error(`invalid default settings: ${validation.message}`);
     }
@@ -198,12 +246,16 @@ export class MinesweeperApp {
     });
     this.highScoreConfigSelect.addEventListener("change", () => this.renderHighScores());
     this.highScoreSortSelect.addEventListener("change", () => this.renderHighScores());
+    this.languageSelect.addEventListener("change", () => {
+      const value = this.languageSelect.value;
+      if (value === "ko" || value === "en") this.setLanguage(value);
+    });
     this.pauseButton.addEventListener("click", () => this.togglePause());
     this.flagButton.addEventListener("click", () => {
       if (this.game.status.kind !== "playing") return;
       this.setFlagMode(!this.flagMode);
       this.setNotice(
-        this.flagMode ? "터치/클릭이 깃발을 토글합니다." : "터치/클릭이 칸을 엽니다.",
+        this.t(this.flagMode ? "notice.touchFlag" : "notice.touchReveal"),
         "neutral",
       );
     });
@@ -211,13 +263,13 @@ export class MinesweeperApp {
       const target = event.target;
       if (!(target instanceof HTMLSelectElement)) return;
       this.syncCustomVisibility(target.value as Difficulty);
-      this.setNotice("설정 변경은 다음 판부터 적용됩니다.", "neutral");
+      this.setNotice(this.t("notice.settingsNextGame"), "neutral");
     });
     for (const input of this.root.querySelectorAll<HTMLInputElement>(
       "#custom-width, #custom-height, #custom-mines, #auto-start-enabled, #target-safe-count, #click-limit",
     )) {
       input.addEventListener("change", () => {
-        this.setNotice("설정 변경은 다음 판부터 적용됩니다.", "neutral");
+        this.setNotice(this.t("notice.settingsNextGame"), "neutral");
       });
     }
     this.board.addEventListener("click", (event) => {
@@ -246,6 +298,18 @@ export class MinesweeperApp {
     this.hintButton.addEventListener("click", () => {
       void this.handleHint();
     });
+    this.soundButton.addEventListener("click", () => {
+      this.soundEnabled = !this.soundEnabled;
+      this.tileSound.setEnabled(this.soundEnabled);
+      this.soundButton.textContent = this.t(this.soundEnabled ? "button.soundOn" : "button.soundOff");
+      this.soundButton.setAttribute("aria-pressed", String(this.soundEnabled));
+    });
+    mustQuery<HTMLButtonElement>(this.root, "#hint-explanation-close").addEventListener("click", () => {
+      this.hintExplanation = null;
+      this.hintRelatedIndices = new Set();
+      this.updateBoard();
+      this.renderHintExplanation();
+    });
   }
 
   private startNewGameFromControls(): void {
@@ -260,7 +324,7 @@ export class MinesweeperApp {
       targetSafeCount: readInteger(this.root, "#target-safe-count"),
       clickLimit: readInteger(this.root, "#click-limit"),
     };
-    const validation = validateSettings(candidate);
+    const validation = validateSettings(candidate, this.language);
     if (!validation.ok) {
       this.setNotice(validation.message, "error");
       return;
@@ -274,6 +338,8 @@ export class MinesweeperApp {
     this.notice = null;
     this.autoStartClicks = 0;
     this.hintedIndex = null;
+    this.hintRelatedIndices = new Set();
+    this.hintExplanation = null;
     this.setFlagMode(false);
     this.buildBoard();
     this.render();
@@ -356,47 +422,48 @@ export class MinesweeperApp {
       const reviewKind = review.get(cell.index);
       let className = "cell";
       let text = "";
-      let label = `행 ${row}, 열 ${col}`;
+      let label = this.t("cell.rowCol", { row, col });
       if (reviewKind === "correctFlag") {
         className += " flagged mine-correct";
         text = "⚑";
-        label += ", 지뢰로 맞게 표시한 칸";
+        label += this.t("cell.correctFlag");
       } else if (reviewKind === "exploded") {
         className += " open mine exploded";
         text = "✹";
-        label += ", 실패한 지뢰, 폭발함";
+        label += this.t("cell.exploded");
       } else if (reviewKind === "undiscovered") {
         className += " open mine undiscovered";
         text = "✹";
-        label += ", 미발견 지뢰";
+        label += this.t("cell.undiscovered");
       } else if (reviewKind === "wrongFlag") {
         className += " flagged wrong-flag";
         text = "⚑";
-        label += ", 잘못 표시한 깃발";
+        label += this.t("cell.wrongFlag");
       } else if (cell.state === "open") {
         className += " open";
         const adjacent = cell.adjacent ?? 0;
         if (adjacent > 0) {
           className += ` n${adjacent}`;
           text = String(adjacent);
-          label += `, 열림, ${adjacent} 인접 지뢰`;
+          label += this.t("cell.openNumber", { count: adjacent });
         } else {
           text = "";
-          label += ", 열림, 빈 칸";
+          label += this.t("cell.openEmpty");
         }
       } else if (cell.state === "flagged") {
         className += " flagged";
         text = "⚑";
-        label += ", 깃발";
+        label += this.t("cell.flag");
         if (this.game.status.kind === "awaitingFirstReveal") {
-          label += " (첫 공개 전에는 사용할 수 없음)";
+          label += this.t("cell.noFlagYet");
         }
       } else {
         className += " closed";
         text = "";
-        label += ", 닫힌 칸";
+        label += this.t("cell.closed");
       }
       if (this.hintedIndex === cell.index) className += " hinted";
+      if (this.hintRelatedIndices.has(cell.index)) className += " hint-related";
       button.className = className;
       button.textContent = text;
       button.setAttribute("aria-label", label);
@@ -416,11 +483,11 @@ export class MinesweeperApp {
     if (this.game.status.kind !== "playing") return;
     if (isPaused(this.game)) {
       this.game = resumeGame(this.game, monotonicNow());
-      this.setNotice("일시정지를 해제했습니다. 타이머와 판이 이어집니다.", "neutral");
+      this.setNotice(this.t("notice.pausedResume"), "neutral");
     } else {
       this.cancelHintRequest();
       this.game = pauseGame(this.game, monotonicNow());
-      this.setNotice("일시정지했습니다. 보드는 완전히 가려지고 타이머도 멈춥니다.", "neutral");
+      this.setNotice(this.t("notice.paused"), "neutral");
     }
     this.syncTimer();
     this.updateBoard();
@@ -429,18 +496,18 @@ export class MinesweeperApp {
 
   private handlePrimary(index: number): void {
     if (isPaused(this.game)) {
-      this.setNotice("일시정지 중에는 보드를 조작할 수 없습니다.", "warning");
+      this.setNotice(this.t("notice.pausedInput"), "warning");
       return;
     }
     if (this.game.status.kind === "preparingAutoStart") {
-      this.setNotice("자동 시작을 준비하는 중입니다. 잠시 기다려 주세요.", "neutral");
+      this.setNotice(this.t("notice.autoPreparing"), "neutral");
       return;
     }
     if (isFinished(this.game)) return;
     if (this.game.status.kind === "awaitingFirstReveal") {
       const before = this.game;
       const next = revealTile(before, this.coordFromIndex(index), monotonicNow());
-      this.commitBoardInput(before, next, "첫 공개는 지정된 칸에서만 가능합니다.");
+      this.commitBoardInput(before, next, this.t("notice.firstRevealOnly"));
       return;
     }
     const before = this.game;
@@ -452,28 +519,28 @@ export class MinesweeperApp {
       before,
       next,
       this.flagMode
-        ? "열린 칸에는 깃발을 놓을 수 없습니다."
-        : "열린 칸이거나 깃발이라 이 입력은 낭비로 기록됩니다.",
+        ? this.t("notice.openFlag")
+        : this.t("notice.wastedInput"),
     );
   }
 
   private handleFlag(index: number): void {
     if (isPaused(this.game)) {
-      this.setNotice("일시정지 중에는 보드를 조작할 수 없습니다.", "warning");
+      this.setNotice(this.t("notice.pausedInput"), "warning");
       return;
     }
     if (this.game.status.kind === "preparingAutoStart") {
-      this.setNotice("자동 시작을 준비하는 중입니다. 잠시 기다려 주세요.", "neutral");
+      this.setNotice(this.t("notice.autoPreparing"), "neutral");
       return;
     }
     if (isFinished(this.game)) return;
     if (this.game.status.kind !== "playing") {
-      this.setNotice("클래식 첫 공개 전에는 깃발을 사용할 수 없습니다.", "warning");
+      this.setNotice(this.t("notice.classicNoFlag"), "warning");
       return;
     }
     const before = this.game;
     const next = toggleFlag(before, this.coordFromIndex(index), monotonicNow());
-    this.commitBoardInput(before, next, "열린 칸에는 깃발을 놓을 수 없습니다.");
+    this.commitBoardInput(before, next, this.t("notice.openFlag"));
   }
 
   private commitBoardInput(before: Game, next: Game, wasteMessage: string): void {
@@ -481,14 +548,17 @@ export class MinesweeperApp {
       next.revision !== before.revision || next.status.kind !== before.status.kind;
     const cancelledHint = changed && this.hintRequest !== null;
     if (changed) {
+      this.tileSound.play();
       this.cancelHintRequest();
       this.hintedIndex = null;
+      this.hintRelatedIndices = new Set();
+      this.hintExplanation = null;
     }
     this.applyGame(next);
     if (!changed) {
       this.setNotice(wasteMessage, "warning");
     } else if (cancelledHint && this.game.status.kind === "playing") {
-      this.setNotice("보드 입력으로 진행 중인 힌트 요청을 취소했습니다.", "neutral");
+      this.setNotice(this.t("notice.hintCancelled"), "neutral");
     }
   }
 
@@ -502,11 +572,11 @@ export class MinesweeperApp {
     this.renderInfo();
     if (previousStatus !== next.status.kind) {
       if (next.status.kind === "won") {
-        this.setNotice("모든 안전 칸을 열었습니다. 승리!", "success");
+        this.setNotice(this.t("notice.win"), "success");
       } else if (next.status.kind === "lost") {
-        this.setNotice("지뢰를 열었습니다. 패배.", "error");
+        this.setNotice(this.t("notice.loss"), "error");
       } else if (next.status.kind === "autoCleared") {
-        this.setNotice("자동 시작이 모든 안전 칸을 열었습니다. 기록되지 않는 판입니다.", "warning");
+        this.setNotice(this.t("notice.statusAutoCleared"), "warning");
       }
     }
   }
@@ -578,53 +648,54 @@ export class MinesweeperApp {
 
   private renderInfo(): void {
     const config = this.game.config;
-    this.gameMeta.textContent = describeConfig(config);
+    this.gameMeta.textContent = describeConfig(config, this.language);
     this.timerValue.textContent = formatElapsed(elapsedMs(this.game, monotonicNow()));
     const flagCount = this.game.flags.reduce((total, value) => total + value, 0);
     this.remainingValue.textContent = String(config.mines - flagCount);
     const threeBV = this.game.truth === null ? null : totalThreeBV(this.game.truth);
     this.threeBVValue.textContent = threeBV === null ? "—" : String(threeBV);
-    this.threeBVValue.title =
-      threeBV === null
-        ? "클래식 보드는 첫 공개 뒤에 3BV가 정해집니다."
-        : "배치를 아는 상태에서 필요한 최소 공개 작업량(3BV)입니다.";
+    this.threeBVValue.title = threeBV === null
+      ? this.t("threeBV.classicTitle")
+      : this.t("threeBV.description");
     const paused = isPaused(this.game);
     this.statusValue.textContent = this.autoStartPending
-      ? "자동 시작 준비"
+      ? this.t("status.autoPreparing")
       : paused
-        ? "일시정지"
-        : statusLabel(this.game);
+        ? this.t("status.paused")
+        : statusLabel(this.game, this.language);
     const playing = this.game.status.kind === "playing";
     const hintPending = this.hintRequest !== null;
     this.hintButton.disabled = !playing || hintPending || paused;
-    this.hintButton.textContent = hintPending ? "힌트 계산 중…" : "힌트";
+    this.hintButton.textContent = hintPending ? this.t("button.hintPending") : this.t("button.hint");
     if ((!playing || paused) && this.flagMode) this.setFlagMode(false);
     this.flagButton.disabled = !playing || paused;
     this.flagButton.title = paused
-      ? "일시정지를 해제한 뒤 사용할 수 있습니다."
+      ? this.t("pause.flagTitle")
       : playing
-        ? "보드 입력이 깃발을 토글하도록 전환합니다."
-        : "진행 중인 판에서만 깃발 모드를 사용할 수 있습니다.";
+        ? this.t("pause.flagActiveTitle")
+        : this.t("pause.flagUnavailableTitle");
     this.pauseButton.disabled = !playing || this.autoStartPending;
-    this.pauseButton.textContent = paused ? "계속하기" : "일시정지";
+    this.pauseButton.textContent = this.t(paused ? "button.resume" : "button.pause");
     this.pauseButton.setAttribute("aria-pressed", String(paused));
     this.pauseButton.title = paused
-      ? "타이머와 보드 조작을 다시 시작합니다."
-      : "보드를 완전히 가리고 타이머를 멈춥니다.";
+      ? this.t("pause.resumeTitle")
+      : this.t("pause.pauseTitle");
     this.hintButton.title = hintPending
-      ? "현재 판의 힌트를 계산하고 있습니다."
+      ? this.t("hint.pendingTitle")
       : this.game.status.kind !== "playing"
-        ? "진행 중인 판에서만 힌트를 사용할 수 있습니다."
+        ? this.t("hint.unavailableTitle")
         : this.solver.sourceAvailable
-          ? "공개 정보로 확정 안전 칸을 찾습니다."
-          : "이 브라우저에서는 Worker 힌트를 사용할 수 없습니다.";
+          ? this.t("hint.proofTitle")
+          : this.t("hint.workerUnavailableTitle");
+    this.soundButton.textContent = this.t(this.soundEnabled ? "button.soundOn" : "button.soundOff");
     this.renderNotice();
     this.renderAutoStartReport();
+    this.renderHintExplanation();
     this.renderResult();
   }
 
   private renderNotice(): void {
-    const text = this.notice?.text ?? guidanceFor(this.game);
+    const text = this.notice?.text ?? guidanceFor(this.game, this.language);
     const tone = this.notice?.tone ?? "neutral";
     if (this.statusLine.dataset.tone !== tone) this.statusLine.dataset.tone = tone;
     if (this.statusLine.textContent !== text) this.statusLine.textContent = text;
@@ -638,14 +709,17 @@ export class MinesweeperApp {
   private setFlagMode(enabled: boolean): void {
     this.flagMode = enabled;
     this.flagButton.setAttribute("aria-pressed", String(enabled));
-    this.flagButton.textContent = enabled ? "깃발 모드: 켬" : "깃발 모드: 끔";
+    this.flagButton.textContent = this.t(enabled ? "button.flagOn" : "button.flagOff");
   }
 
   private renderAutoStartReport(): void {
     if (this.autoStartPending) {
       this.autoReport.hidden = false;
       this.autoReport.dataset.tone = "neutral";
-      const text = `자동 시작 분석 중 · 자동 클릭 ${this.autoStartClicks}회 · 열린 칸 ${countRevealed(this.game.revealed)}`;
+      const text = this.t("auto.progress", {
+        clicks: this.autoStartClicks,
+        opened: countRevealed(this.game.revealed),
+      });
       if (this.autoReport.textContent !== text) this.autoReport.textContent = text;
       return;
     }
@@ -657,8 +731,35 @@ export class MinesweeperApp {
     }
     this.autoReport.hidden = false;
     this.autoReport.dataset.tone = report.halt.kind === "analysisUnavailable" ? "warning" : "neutral";
-    const text = describeStartReport(report);
+    const text = describeStartReport(report, this.language);
     if (this.autoReport.textContent !== text) this.autoReport.textContent = text;
+  }
+
+  private renderHintExplanation(): void {
+    const explanation = this.hintExplanation;
+    this.hintExplanationPanel.hidden = explanation === null;
+    if (explanation === null) return;
+
+    const row = Math.floor(explanation.index / explanation.width) + 1;
+    const col = (explanation.index % explanation.width) + 1;
+    this.hintExplanationSummary.textContent = explanation.outcome === "complete"
+      ? this.t("hint.explainComplete", { row, col })
+      : this.t("hint.explainIncomplete", { row, col });
+
+    const clues = explanation.relatedClues.map((clue) =>
+      this.t("hint.clue", {
+        row: Math.floor(clue.index / explanation.width) + 1,
+        col: (clue.index % explanation.width) + 1,
+        count: clue.adjacent,
+      }),
+    );
+    const context = clues.length === 0
+      ? this.t("hint.noNearbyClues")
+      : this.t("hint.nearbyClues", { clues: clues.join(" · ") });
+    this.hintExplanationClues.textContent = this.t("hint.totalMines", {
+      count: explanation.totalMines,
+      context,
+    });
   }
 
   private renderResult(): void {
@@ -668,44 +769,56 @@ export class MinesweeperApp {
     }
     this.result.hidden = false;
     if (this.game.status.kind === "won") {
-      this.resultTitle.textContent = "승리";
+      this.resultTitle.textContent = this.t("result.win");
     } else if (this.game.status.kind === "lost") {
-      this.resultTitle.textContent = "패배";
+      this.resultTitle.textContent = this.t("result.loss");
     } else {
-      this.resultTitle.textContent = "자동 완주";
+      this.resultTitle.textContent = this.t("result.autoCleared");
     }
     const items: Array<[string, string]> = [];
     if (this.game.status.kind === "autoCleared") {
-      items.push(["자동 시작", "모든 안전 칸을 자동으로 열었습니다."]);
-      items.push(["기록", "저장하지 않음"]);
+      items.push([this.t("result.label.autoStart"), this.t("result.autoStart")]);
+      items.push([this.t("result.label.record"), this.t("result.notRecorded")]);
     } else {
-      items.push(["시간", formatElapsed(elapsedMs(this.game, monotonicNow()))]);
+      items.push([this.t("result.label.time"), formatElapsed(elapsedMs(this.game, monotonicNow()))]);
       items.push([
-        "입력",
-        `${this.game.inputs.total} (유효 ${this.game.inputs.valid} / 낭비 ${this.game.inputs.wasted})`,
+        this.t("result.label.inputs"),
+        this.t("result.inputs", {
+          total: this.game.inputs.total,
+          valid: this.game.inputs.valid,
+          wasted: this.game.inputs.wasted,
+        }),
       ]);
-      items.push(["힌트", `추론 ${this.game.hints.deduced} / 구제 ${this.game.hints.rescue}`]);
+      items.push([
+        this.t("result.label.hints"),
+        this.t("result.hints", { deduced: this.game.hints.deduced, rescue: this.game.hints.rescue }),
+      ]);
       const threeBV = this.threeBVTotal();
       if (threeBV !== null) {
         const remaining = this.startRemainingThreeBV();
         items.push([
-          "3BV",
+          this.t("result.label.threeBV"),
           this.game.config.startMode === "auto" && remaining !== null
-            ? `전체 ${threeBV} · 잔여 ${remaining}`
+            ? this.t("result.threeBV", { total: threeBV, remaining })
             : String(threeBV),
         ]);
         const efficiency = this.efficiencyOf(this.game.inputs.total);
-        items.push(["효율", efficiency === null ? "—" : formatEfficiency(efficiency)]);
+        items.push([this.t("result.efficiency"), efficiency === null ? "—" : formatEfficiency(efficiency)]);
       }
       if (this.game.status.kind === "won" && this.game.startedAt === null) {
-        items.push(["기록", "첫 사람 보드 입력 없이 끝난 판은 저장하지 않음"]);
+        items.push([this.t("result.label.record"), this.t("result.untimed")]);
       }
     }
     const mineReview = this.mineReviewSummary();
-    if (mineReview !== null) items.push(["지뢰 검토", mineReview]);
+    if (mineReview !== null) items.push([this.t("result.label.mineReview"), mineReview]);
     items.push([
-      "보드",
-      `${this.game.config.width}×${this.game.config.height}, 지뢰 ${this.game.config.mines}`,
+      this.t("result.label.board"),
+      this.t("result.board", {
+        width: this.game.config.width,
+        height: this.game.config.height,
+        mines: this.game.config.mines,
+        mineLabel: this.game.config.mines === 1 ? "mine" : "mines",
+      }),
     ]);
     this.resultStats.replaceChildren(
       ...items.map(([label, value]) => {
@@ -735,8 +848,7 @@ export class MinesweeperApp {
   }
 
   private efficiencyOf(inputs: number): number | null {
-    // Applied hints disqualify a win from efficiency, matching the high-score metric contract.
-    if (inputs <= 0 || this.game.hints.deduced > 0 || this.game.hints.rescue > 0) return null;
+    if (inputs <= 0) return null;
     const numerator =
       this.game.config.startMode === "auto" ? this.startRemainingThreeBV() : this.threeBVTotal();
     return numerator === null ? null : numerator / inputs;
@@ -748,12 +860,12 @@ export class MinesweeperApp {
     const count = (kind: MineReviewKind): number =>
       review.filter((cell) => cell.kind === kind).length;
     const parts = [
-      `맞게 표시 ${count("correctFlag")}`,
-      `실패 ${count("exploded")}`,
-      `미발견 ${count("undiscovered")}`,
+      this.t("mineReview.correct", { count: count("correctFlag") }),
+      this.t("mineReview.exploded", { count: count("exploded") }),
+      this.t("mineReview.undiscovered", { count: count("undiscovered") }),
     ];
     const wrongFlags = count("wrongFlag");
-    if (wrongFlags > 0) parts.push(`잘못된 깃발 ${wrongFlags}`);
+    if (wrongFlags > 0) parts.push(this.t("mineReview.wrong", { count: wrongFlags }));
     return parts.join(" · ");
   }
 
@@ -787,9 +899,9 @@ export class MinesweeperApp {
   }
 
   private renderHighScores(): void {
-    this.highScoreStorageStatus.textContent = this.highScoreStorageAvailable
-      ? "보드 크기·지뢰 수·시작 방식(K/A 포함)별 비교입니다. 추론 힌트는 구제 없는 순위에 포함하고, 구제 사용은 따로 봅니다."
-      : "브라우저 저장소를 사용할 수 없습니다. 기록은 이 페이지가 열려 있는 동안에만 유지됩니다.";
+    this.highScoreStorageStatus.textContent = this.t(
+      this.highScoreStorageAvailable ? "highScores.storageAvailable" : "highScores.storageUnavailable",
+    );
 
     const configurations = new Map<string, HighScoreBoardConfig>();
     for (const score of this.highScores) {
@@ -830,9 +942,18 @@ export class MinesweeperApp {
         const option = document.createElement("option");
         option.value = key;
         const mode = config.startMode === "auto"
-          ? `자동 시작 K ${config.autoStartSettings?.targetSafeCount ?? "?"} / A ${config.autoStartSettings?.clickLimit ?? "?"}`
-          : "클래식";
-        option.textContent = `${config.width}×${config.height} · 지뢰 ${config.mines} · ${mode}`;
+          ? this.t("mode.auto", {
+              target: config.autoStartSettings?.targetSafeCount ?? "?",
+              limit: config.autoStartSettings?.clickLimit ?? "?",
+            })
+          : this.t("mode.classic");
+        option.textContent = this.t("score.config", {
+          width: config.width,
+          height: config.height,
+          mines: config.mines,
+          mineLabel: config.mines === 1 ? "mine" : "mines",
+          mode,
+        });
         return option;
       }),
     );
@@ -852,13 +973,13 @@ export class MinesweeperApp {
     this.renderHighScoreTrack(
       this.noRescueHighScoreList,
       sortHighScores(selectedScores.filter((score) => score.rescueHints === 0), sort).slice(0, 20),
-      "이 설정에서 구제 힌트 없이 이긴 기록이 없습니다.",
+      this.t("highScores.emptyNoRescue"),
       sort,
     );
     this.renderHighScoreTrack(
       this.rescueHighScoreList,
       sortHighScores(selectedScores.filter((score) => score.rescueHints > 0), sort).slice(0, 20),
-      "이 설정에서 구제 힌트를 사용해 이긴 기록이 없습니다.",
+      this.t("highScores.emptyRescue"),
       sort,
     );
   }
@@ -880,24 +1001,41 @@ export class MinesweeperApp {
       ...scores.map((score, index) => {
         const item = document.createElement("li");
         const heading = document.createElement("strong");
-        heading.textContent = `${index + 1}. ${scoreHeading(score, sort)}`;
+        heading.textContent = `${index + 1}. ${scoreHeading(score, sort, this.language)}`;
         const details = document.createElement("span");
         const mode = score.startMode === "auto"
-          ? `자동 시작 K ${score.autoStartSettings?.targetSafeCount ?? "?"} / A ${score.autoStartSettings?.clickLimit ?? "?"}`
-          : "클래식";
+          ? this.t("mode.auto", {
+              target: score.autoStartSettings?.targetSafeCount ?? "?",
+              limit: score.autoStartSettings?.clickLimit ?? "?",
+            })
+          : this.t("mode.classic");
         const efficiency = scoreEfficiency(score);
         const threeBV = score.threeBV === undefined
-          ? "3BV —"
+          ? this.t("score.threeBV")
           : score.startMode === "auto" && score.remainingThreeBV !== undefined
-            ? `3BV ${score.threeBV} (잔여 ${score.remainingThreeBV})`
-            : `3BV ${score.threeBV}`;
-        details.textContent = `${score.width}×${score.height} · 지뢰 ${score.mines} · ${mode} · ` +
-          `${threeBV} · 효율 ${efficiency === null ? "—" : formatEfficiency(efficiency)} · ` +
-          `입력 ${score.inputs ?? "—"} · 자동 클릭 ${score.autoClicks}회 · ` +
-          `힌트 추론 ${score.deducedHints} / 구제 ${score.rescueHints}`;
+            ? this.t("score.threeBVRemaining", {
+                total: score.threeBV,
+                remaining: score.remainingThreeBV,
+              })
+            : this.t("score.threeBVTotal", { total: score.threeBV });
+        details.textContent = this.t("score.details", {
+          config: this.t("score.config", {
+            width: score.width,
+            height: score.height,
+            mines: score.mines,
+            mineLabel: score.mines === 1 ? "mine" : "mines",
+            mode,
+          }),
+          threeBV,
+          efficiency: efficiency === null ? "—" : formatEfficiency(efficiency),
+          inputs: score.inputs ?? "—",
+          clicks: score.autoClicks,
+          deduced: score.deducedHints,
+          rescue: score.rescueHints,
+        });
         const date = document.createElement("time");
         date.dateTime = score.wonAt;
-        date.textContent = new Date(score.wonAt).toLocaleString();
+        date.textContent = new Date(score.wonAt).toLocaleString(this.language === "ko" ? "ko-KR" : "en-US");
         item.append(heading, details, date);
         return item;
       }),
@@ -926,7 +1064,7 @@ export class MinesweeperApp {
         );
         if (result.kind === "ok") return result.result;
         throw new Error(
-          result.kind === "error" ? result.message : "자동 시작 분석 요청이 취소되었습니다.",
+          result.kind === "error" ? result.message : this.t("auto.workerCancelled"),
         );
       },
       isCancelled: () => controller.signal.aborted || this.game.gameId !== started.gameId,
@@ -945,7 +1083,7 @@ export class MinesweeperApp {
         if (this.game.gameId !== started.gameId) return;
         if (result.report === null) {
           this.setNotice(
-            result.error ?? "자동 시작을 시작하지 못했습니다. 새 게임을 시작해 주세요.",
+            result.error ?? this.t("auto.failed"),
             "error",
           );
           this.renderInfo();
@@ -960,7 +1098,7 @@ export class MinesweeperApp {
         this.autoStartPending = false;
         if (controller.signal.aborted) return;
         this.setNotice(
-          error instanceof Error ? error.message : "자동 시작 중 오류가 발생했습니다.",
+          error instanceof Error ? error.message : this.t("auto.error"),
           "error",
         );
         this.renderInfo();
@@ -973,31 +1111,42 @@ export class MinesweeperApp {
     switch (report.halt.kind) {
       case "targetReached":
         this.setNotice(
-          `자동 시작 완료: 확정 안전 후보 ${report.halt.provenSafeCandidates}개를 확인했습니다. ` +
-            `자동 클릭 ${clicks}회 · 열린 칸 ${opened}. 이제 직접 플레이하세요.` +
-            (report.halt.analysisComplete ? "" : " (탐색 일부 완료)"),
+          this.t("notice.autoTarget", {
+            safe: report.halt.provenSafeCandidates,
+            clicks,
+            opened,
+            partial: report.halt.analysisComplete ? "" : this.t("auto.partial"),
+          }),
           "success",
         );
         return;
       case "clickLimit":
         this.setNotice(
-          `자동 클릭 상한 ${report.clickLimit}회에 도달했습니다. ` +
-            `확인된 안전 후보 ${report.halt.provenSafeCandidates}개. ` +
-            (report.halt.analysisComplete ? "탐색 완결." : "탐색 미완료로 목표 미확인.") +
-            ` 자동 클릭 ${clicks}회 · 열린 칸 ${opened}.`,
+          this.t("notice.autoClickLimit", {
+            limit: report.clickLimit,
+            safe: report.halt.provenSafeCandidates,
+            completion: report.halt.analysisComplete
+              ? this.t("auto.searchComplete")
+              : this.t("auto.searchUnverified"),
+            clicks,
+            opened,
+          }),
           "warning",
         );
         return;
       case "autoCleared":
         this.setNotice(
-          `자동 시작이 모든 안전 칸을 열었습니다(자동 클릭 ${clicks}회). 승리 기록은 만들지 않습니다.`,
+          this.t("notice.autoFinished", { clicks }),
           "warning",
         );
         return;
       case "analysisUnavailable":
         this.setNotice(
-          `${error ?? "자동 시작 분석을 완료하지 못했습니다."} ` +
-            `한 칸 이상 열렸으므로 현재 판을 인계합니다. 자동 클릭 ${clicks}회 · 열린 칸 ${opened}.`,
+          this.t("notice.autoUnavailable", {
+            error: error ?? this.t("auto.analysisFailed"),
+            clicks,
+            opened,
+          }),
           "warning",
         );
         return;
@@ -1007,11 +1156,11 @@ export class MinesweeperApp {
   private async handleHint(): Promise<void> {
     if (this.hintRequest !== null) return;
     if (this.game.status.kind === "awaitingFirstReveal") {
-      this.setNotice("클래식 첫 공개 전에는 힌트를 사용할 수 없습니다.", "warning");
+      this.setNotice(this.t("hint.classicFirst"), "warning");
       return;
     }
     if (this.game.status.kind !== "playing") {
-      this.setNotice("진행 중인 판에서만 힌트를 사용할 수 있습니다.", "warning");
+      this.setNotice(this.t("hint.gameUnavailable"), "warning");
       return;
     }
     const started = this.game;
@@ -1045,7 +1194,7 @@ export class MinesweeperApp {
         failure = result.message;
       }
     } catch (error) {
-      failure = error instanceof Error ? error.message : "힌트 분석 중 오류가 발생했습니다.";
+      failure = error instanceof Error ? error.message : this.t("hint.analysisError");
     }
 
     if (this.hintRequest?.id !== identity) return;
@@ -1075,17 +1224,17 @@ export class MinesweeperApp {
         return truth !== null && truth.mines[index] !== 1;
       },
     });
-    this.applyHintDecision(current, decision);
+    this.applyHintDecision(current, decision, solve);
   }
 
-  private applyHintDecision(current: Game, decision: HintDecision): void {
+  private applyHintDecision(current: Game, decision: HintDecision, solve: SolveResult): void {
     if (decision.kind === "unavailable") {
       this.showHintUnavailable(decision.reason);
       return;
     }
     if (decision.kind === "inconsistent") {
       this.setNotice(
-        "분석 결과가 공개 숫자와 일치하지 않습니다. 보드를 변경하지 않았습니다.",
+        this.t("hint.inconsistent"),
         "error",
       );
       this.renderInfo();
@@ -1101,26 +1250,38 @@ export class MinesweeperApp {
     );
     if (next === current) {
       this.setNotice(
-        "힌트 공개를 취소했습니다: 내부 안전성 검사에 실패했습니다. 보드는 변경되지 않았습니다.",
+        this.t("hint.internalSafety"),
         "error",
       );
       this.renderInfo();
       return;
     }
 
+    this.tileSound.play();
     this.hintRngState = decision.rngState;
     this.hintedIndex = decision.index;
+    if (decision.kind === "deduced") {
+      const snapshot = toPlayerSnapshot(current);
+      const outcome = solve.outcome === "incomplete" ? "incomplete" : "complete";
+      this.hintExplanation = buildHintExplanation(snapshot, decision.index, outcome);
+      this.hintRelatedIndices = new Set([
+        decision.index,
+        ...this.hintExplanation.relatedClues.map((clue) => clue.index),
+      ]);
+    } else {
+      this.hintExplanation = null;
+      this.hintRelatedIndices = new Set();
+    }
     const row = Math.floor(decision.index / current.config.width) + 1;
     const col = (decision.index % current.config.width) + 1;
     const opened = countRevealed(next.revealed) - beforeOpened;
-    const cascade = opened > 1 ? `, 연쇄 ${opened}칸` : "";
+    const cascade = opened > 1 ? this.t("hint.cascade", { count: opened }) : "";
     this.applyGame(next);
-    const message =
-      decision.kind === "deduced"
-        ? `추론 힌트: 공개 정보로 안전을 증명한 칸을 열었습니다. (행 ${row}, 열 ${col}${cascade})`
-        : `구제 힌트: 이 주변에서 확정 안전 칸을 찾을 수 없어 안전 칸을 공개했습니다. (행 ${row}, 열 ${col}${cascade})`;
+    const message = decision.kind === "deduced"
+      ? this.t("hint.deduced", { row, col, cascade })
+      : this.t("hint.rescue", { row, col, cascade });
     if (next.status.kind === "won") {
-      this.setNotice(`${message} 모든 안전 칸을 열었습니다. 승리!`, "success");
+      this.setNotice(`${message}${this.t("hint.winSuffix")}`, "success");
     } else {
       this.setNotice(message, decision.kind === "deduced" ? "success" : "warning");
     }
@@ -1128,16 +1289,12 @@ export class MinesweeperApp {
 
   private showHintUnavailable(reason: HintUnavailableReason, detail?: string): void {
     const messages: Record<HintUnavailableReason, string> = {
-      noEligibleTile:
-        "힌트 후보가 없습니다. 열린 칸이나 깃발에 인접한 닫힌 칸이 있어야 합니다.",
-      noSafeEligibleTile:
-        "지금은 힌트로 열 수 있는 칸을 찾지 못했습니다. 보드는 변경되지 않았습니다.",
-      incomplete:
-        "탐색 한도에 도달해 안전을 확정하지 못했습니다. 구제 힌트는 사용하지 않았습니다.",
-      analysisError:
-        detail === undefined
-          ? "힌트 분석을 완료하지 못했습니다. 보드는 변경되지 않았습니다."
-          : `힌트 분석을 완료하지 못했습니다: ${detail} 보드는 변경되지 않았습니다.`,
+      noEligibleTile: this.t("hint.noEligible"),
+      noSafeEligibleTile: this.t("hint.noSafe"),
+      incomplete: this.t("hint.incomplete"),
+      analysisError: detail === undefined
+        ? this.t("hint.analysisUnavailable")
+        : this.t("hint.analysisUnavailableDetail", { detail }),
     };
     this.setNotice(messages[reason], reason === "incomplete" || reason === "analysisError" ? "warning" : "neutral");
     this.renderInfo();
@@ -1213,110 +1370,127 @@ const LAYOUT = `
     <header class="hero">
       <div>
         <h1>Clue by Clue</h1>
-        <p>오프라인 단일 파일 지뢰찾기. 자동 시작과 정확 CSP 힌트를 사용할 수 있습니다.</p>
+        <p data-i18n="app.tagline">오프라인 단일 파일 지뢰찾기. 자동 시작과 정확 CSP 힌트를 사용할 수 있습니다.</p>
+      </div>
+      <div class="header-controls">
+        <label for="language-select"><span data-i18n="language.label">언어</span>
+          <select id="language-select" aria-label="언어" data-i18n-aria-label="language.label">
+            <option value="ko" data-i18n="language.korean">한국어</option>
+            <option value="en">English</option>
+          </select>
+        </label>
       </div>
     </header>
     <div class="layout">
-      <section class="panel board-panel" aria-label="게임">
+      <section class="panel board-panel" aria-label="게임" data-i18n-aria-label="board.game">
         <div class="toolbar">
-          <button type="button" class="button primary" id="new-game">새 게임</button>
-          <button type="button" class="button" id="hint-button" disabled>힌트</button>
-          <button type="button" class="button" id="flag-button" aria-pressed="false">깃발 모드: 끔</button>
-          <button type="button" class="button" id="pause-button" aria-pressed="false" disabled>일시정지</button>
-          <button type="button" class="button" id="high-scores-button">최고 기록</button>
+          <button type="button" class="button primary" id="new-game" data-i18n="button.newGame">새 게임</button>
+          <button type="button" class="button" id="hint-button" disabled data-i18n="button.hint">힌트</button>
+          <button type="button" class="button" id="flag-button" aria-pressed="false" data-i18n="button.flagOff">깃발 모드: 끔</button>
+          <button type="button" class="button" id="pause-button" aria-pressed="false" disabled data-i18n="button.pause">일시정지</button>
+          <button type="button" class="button" id="sound-button" aria-pressed="true" data-i18n="button.soundOn">효과음: 켬</button>
+          <button type="button" class="button" id="high-scores-button" data-i18n="button.highScores">최고 기록</button>
           <span class="hint-text" id="game-meta"></span>
         </div>
         <div class="metric-strip">
-          <div class="metric"><span class="label">시간</span><span class="value" id="timer-value">00:00.0</span></div>
-          <div class="metric"><span class="label">남은 지뢰(추정)</span><span class="value" id="remaining-value">0</span></div>
-          <div class="metric"><span class="label">3BV</span><span class="value" id="threebv-value">—</span></div>
-          <div class="metric"><span class="label">상태</span><span class="value" id="status-value">대기</span></div>
+          <div class="metric"><span class="label" data-i18n="metric.time">시간</span><span class="value" id="timer-value">00:00.0</span></div>
+          <div class="metric"><span class="label" data-i18n="metric.remaining">남은 지뢰(추정)</span><span class="value" id="remaining-value">0</span></div>
+          <div class="metric"><span class="label" data-i18n="metric.threeBV">3BV</span><span class="value" id="threebv-value">—</span></div>
+          <div class="metric"><span class="label" data-i18n="metric.status">상태</span><span class="value" id="status-value">대기</span></div>
         </div>
         <p class="status-text" id="status-line" role="status" aria-live="polite"></p>
         <p class="auto-report" id="auto-start-report" role="status" aria-live="polite" hidden></p>
         <div class="board-scroll" id="board-scroll">
           <div class="board-stage">
-            <div class="board" id="board" role="grid" aria-label="지뢰찾기 보드"></div>
+            <div class="board" id="board" role="grid" aria-label="지뢰찾기 보드" data-i18n-aria-label="board.grid"></div>
             <div class="board-pause" id="board-pause" aria-hidden="true" hidden>
-              <strong>일시정지</strong>
-              <span>보드를 가렸습니다. 계속하기를 누르면 타이머와 판이 이어집니다.</span>
+              <strong data-i18n="pause.title">일시정지</strong>
+              <span data-i18n="pause.body">보드를 가렸습니다. 계속하기를 누르면 타이머와 판이 이어집니다.</span>
             </div>
           </div>
         </div>
-        <p class="legend">좌클릭: 열기/코드 · 우클릭 또는 F: 깃발 · 방향키: 이동 · Enter/Space: 열기/코드</p>
+        <p class="legend" data-i18n="legend">좌클릭: 열기/코드 · 우클릭 또는 F: 깃발 · 방향키: 이동 · Enter/Space: 열기/코드</p>
+        <section class="hint-explanation" id="hint-explanation" aria-labelledby="hint-explanation-title" aria-live="polite" hidden>
+          <div class="dialog-heading">
+            <h3 id="hint-explanation-title" data-i18n="hintExplanation.title">이 칸은 왜 안전한가요?</h3>
+            <button type="button" class="button" id="hint-explanation-close" data-i18n="button.close">닫기</button>
+          </div>
+          <p id="hint-explanation-summary"></p>
+          <p id="hint-explanation-clues"></p>
+        </section>
         <div class="result" id="result" hidden aria-live="polite">
           <h2 id="result-title"></h2>
           <dl class="result-grid" id="result-stats"></dl>
           <div class="toolbar">
-            <button type="button" class="button primary" id="new-game-result">새 게임</button>
-            <button type="button" class="button" id="high-scores-result">최고 기록 보기</button>
+            <button type="button" class="button primary" id="new-game-result" data-i18n="button.newGame">새 게임</button>
+            <button type="button" class="button" id="high-scores-result" data-i18n="button.highScoresView">최고 기록 보기</button>
           </div>
         </div>
       </section>
       <aside class="side">
-        <section class="panel section" aria-label="새 판 설정">
-          <h2>새 판 설정</h2>
+        <section class="panel section" aria-label="새 판 설정" data-i18n-aria-label="settings.title">
+          <h2 id="settings-title" data-i18n="settings.title">새 판 설정</h2>
           <div class="field">
-            <label for="difficulty">난이도</label>
+            <label for="difficulty" data-i18n="settings.difficulty">난이도</label>
             <select id="difficulty">
-              <option value="beginner">초급 · 9×9 / 10</option>
-              <option value="intermediate">중급 · 16×16 / 40</option>
-              <option value="expert" selected>고급 · 30×16 / 99</option>
-              <option value="custom">사용자 정의</option>
+              <option value="beginner" data-i18n="settings.beginner">초급 · 9×9 / 10</option>
+              <option value="intermediate" data-i18n="settings.intermediate">중급 · 16×16 / 40</option>
+              <option value="expert" selected data-i18n="settings.expert">고급 · 30×16 / 99</option>
+              <option value="custom" data-i18n="settings.custom">사용자 정의</option>
             </select>
           </div>
           <div id="custom-fields" class="custom-fields" hidden>
             <div class="inline-fields">
-              <div class="field"><label for="custom-width">가로 (2–40)</label><input id="custom-width" type="number" min="2" max="40" step="1" value="30" /></div>
-              <div class="field"><label for="custom-height">세로 (2–40)</label><input id="custom-height" type="number" min="2" max="40" step="1" value="16" /></div>
+              <div class="field"><label for="custom-width" data-i18n="settings.width">가로 (2–40)</label><input id="custom-width" type="number" min="2" max="40" step="1" value="30" /></div>
+              <div class="field"><label for="custom-height" data-i18n="settings.height">세로 (2–40)</label><input id="custom-height" type="number" min="2" max="40" step="1" value="16" /></div>
             </div>
-            <div class="field"><label for="custom-mines">지뢰 수</label><input id="custom-mines" type="number" min="1" step="1" value="99" /></div>
+            <div class="field"><label for="custom-mines" data-i18n="settings.mines">지뢰 수</label><input id="custom-mines" type="number" min="1" step="1" value="99" /></div>
           </div>
           <div class="field checkbox-field">
-            <label><input id="auto-start-enabled" type="checkbox" checked /> 자동 시작 사용</label>
+            <label><input id="auto-start-enabled" type="checkbox" checked /> <span data-i18n="settings.autoStart">자동 시작 사용</span></label>
           </div>
           <div class="inline-fields">
-            <div class="field"><label for="target-safe-count">목표 안전 K</label><input id="target-safe-count" type="number" min="1" max="20" step="1" value="10" /></div>
-            <div class="field"><label for="click-limit">자동 클릭 상한 A</label><input id="click-limit" type="number" min="1" max="20" step="1" value="20" /></div>
+            <div class="field"><label for="target-safe-count" data-i18n="settings.targetSafe">목표 안전 K</label><input id="target-safe-count" type="number" min="1" max="20" step="1" value="10" /></div>
+            <div class="field"><label for="click-limit" data-i18n="settings.clickLimit">자동 클릭 상한 A</label><input id="click-limit" type="number" min="1" max="20" step="1" value="20" /></div>
           </div>
-          <p class="hint-text">설정 변경은 다음 판부터 적용됩니다. 사용자 정의는 최대 1,200칸입니다. 자동 시작은 추측 없는 판을 보장하지 않습니다.</p>
+          <p class="hint-text" data-i18n="settings.note">설정 변경은 다음 판부터 적용됩니다. 사용자 정의는 최대 1,200칸입니다. 자동 시작은 추측 없는 판을 보장하지 않습니다.</p>
         </section>
-        <section class="panel section" aria-label="힌트와 조작">
-          <h2>힌트와 조작</h2>
-          <p class="hint-text">힌트는 열린 칸이나 깃발에 인접한 닫힌 칸 중 공개 숫자로 안전이 증명된 칸을 먼저 엽니다. 확정할 수 없을 때만 완전한 분석 뒤 실제 안전 칸을 구제로 엽니다.</p>
-          <p class="hint-text">우클릭으로 깃발을 꽂고, 열린 숫자를 다시 누르면 주변을 한 번에 엽니다(코드). 잘못 꽂은 깃발로 코드를 쓰면 패배합니다.</p>
-          <p class="hint-text">터치 기기에서는 ‘깃발 모드’를 켜고 칸을 눌러 깃발을 토글합니다.</p>
+        <section class="panel section" aria-label="힌트와 조작" data-i18n-aria-label="instructions.title">
+          <h2 data-i18n="instructions.title">힌트와 조작</h2>
+          <p class="hint-text" data-i18n="instructions.hints">힌트는 열린 칸이나 깃발에 인접한 닫힌 칸 중 공개 숫자로 안전이 증명된 칸을 먼저 엽니다. 확정할 수 없을 때만 완전한 분석 뒤 실제 안전 칸을 구제로 엽니다.</p>
+          <p class="hint-text" data-i18n="instructions.mouse">우클릭으로 깃발을 꽂고, 열린 숫자를 다시 누르면 주변을 한 번에 엽니다(코드). 잘못 꽂은 깃발로 코드를 쓰면 패배합니다.</p>
+          <p class="hint-text" data-i18n="instructions.touch">터치 기기에서는 ‘깃발 모드’를 켜고 칸을 눌러 깃발을 토글합니다.</p>
         </section>
       </aside>
     </div>
     <dialog class="high-score-dialog" id="high-scores-dialog" aria-labelledby="high-scores-title">
       <div class="high-score-content">
         <div class="dialog-heading">
-          <h2 id="high-scores-title">최고 기록</h2>
-          <button type="button" class="button" id="high-scores-close">닫기</button>
+          <h2 id="high-scores-title" data-i18n="highScores.title">최고 기록</h2>
+          <button type="button" class="button" id="high-scores-close" data-i18n="button.close">닫기</button>
         </div>
         <p class="hint-text" id="high-score-storage-status"></p>
         <div class="inline-fields high-score-filter">
           <div class="field">
-            <label for="high-score-config">비교할 보드 설정</label>
+            <label for="high-score-config" data-i18n="highScores.configLabel">비교할 보드 설정</label>
             <select id="high-score-config"></select>
           </div>
           <div class="field">
-            <label for="high-score-sort">정렬 기준</label>
+            <label for="high-score-sort" data-i18n="highScores.sortLabel">정렬 기준</label>
             <select id="high-score-sort">
-              <option value="time">시간 (빠른 순)</option>
-              <option value="threeBV">3BV (높은 순)</option>
-              <option value="efficiency">효율 (높은 순)</option>
+              <option value="time" data-i18n="highScores.sortTime">시간 (빠른 순)</option>
+              <option value="threeBV" data-i18n="highScores.sortThreeBV">3BV (높은 순)</option>
+              <option value="efficiency" data-i18n="highScores.sortEfficiency">효율 (높은 순)</option>
             </select>
           </div>
         </div>
         <div class="high-score-tracks">
           <section class="high-score-track" aria-labelledby="no-rescue-high-scores-title">
-            <h3 id="no-rescue-high-scores-title">구제 힌트 없이 (추론 힌트 허용)</h3>
+            <h3 id="no-rescue-high-scores-title" data-i18n="highScores.noRescueTitle">구제 힌트 없이 (추론 힌트 허용)</h3>
             <ol class="high-score-list" id="no-rescue-high-score-list"></ol>
           </section>
           <section class="high-score-track" aria-labelledby="rescue-high-scores-title">
-            <h3 id="rescue-high-scores-title">구제 힌트 사용</h3>
+            <h3 id="rescue-high-scores-title" data-i18n="highScores.rescueTitle">구제 힌트 사용</h3>
             <ol class="high-score-list" id="rescue-high-score-list"></ol>
           </section>
         </div>
@@ -1324,6 +1498,24 @@ const LAYOUT = `
     </dialog>
   </div>
 `;
+
+const LANGUAGE_STORAGE_KEY = "clue-by-clue.language.v1";
+
+function loadLanguagePreference(): Language {
+  try {
+    return window.localStorage.getItem(LANGUAGE_STORAGE_KEY) === "en" ? "en" : "ko";
+  } catch {
+    return "ko";
+  }
+}
+
+function saveLanguagePreference(language: Language): void {
+  try {
+    window.localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
+  } catch {
+    // The language choice is a convenience; keep the current page usable without storage.
+  }
+}
 
 function getLocalStorage(): HighScoreStorage | null {
   try {
@@ -1355,60 +1547,77 @@ function formatEfficiency(ratio: number): string {
   return `${(ratio * 100).toFixed(1)}%`;
 }
 
-function scoreHeading(score: HighScore, sort: HighScoreSort): string {
-  if (sort === "threeBV") return `${score.threeBV ?? "—"} 3BV`;
+function scoreHeading(score: HighScore, sort: HighScoreSort, language: Language): string {
+  if (sort === "threeBV") {
+    return translate(language, "score.headingThreeBV", { value: score.threeBV ?? "—" });
+  }
   if (sort === "efficiency") {
     const efficiency = scoreEfficiency(score);
-    return `효율 ${efficiency === null ? "—" : formatEfficiency(efficiency)}`;
+    return translate(language, "score.headingEfficiency", {
+      value: efficiency === null ? "—" : formatEfficiency(efficiency),
+    });
   }
   return formatElapsed(score.elapsedMs);
 }
 
-function describeStartReport(report: StartReport): string {
-  const clicks = `자동 클릭 ${report.autoClicks.length}회 · 열린 칸 ${report.openedByAuto}`;
+function describeStartReport(report: StartReport, language: Language): string {
+  const clicks = translate(language, "auto.clicks", {
+    clicks: report.autoClicks.length,
+    opened: report.openedByAuto,
+  });
   switch (report.halt.kind) {
     case "targetReached":
-      return `자동 시작: 목표 도달 · 확정 안전 후보 ${report.halt.provenSafeCandidates}개 · ${clicks}${report.halt.analysisComplete ? "" : " · 탐색 일부 완료"}`;
+      return translate(language, "auto.report.target", {
+        safe: report.halt.provenSafeCandidates,
+        clicks,
+        partial: report.halt.analysisComplete ? "" : translate(language, "auto.partial"),
+      });
     case "clickLimit":
-      return `자동 시작: 클릭 상한 · 확정 안전 후보 ${report.halt.provenSafeCandidates}개 · ${clicks}${report.halt.analysisComplete ? "" : " · 탐색 미완료(목표 미확인)"}`;
+      return translate(language, "auto.report.limit", {
+        safe: report.halt.provenSafeCandidates,
+        clicks,
+        partial: report.halt.analysisComplete
+          ? ""
+          : translate(language, "auto.goalUnverified"),
+      });
     case "autoCleared":
-      return `자동 시작: 모든 안전 칸 자동 공개 · ${clicks} · 기록 없음`;
+      return translate(language, "auto.report.cleared", { clicks });
     case "analysisUnavailable":
-      return `자동 시작: 분석 불가 · ${clicks}`;
+      return translate(language, "auto.report.unavailable", { clicks });
   }
 }
 
-function statusLabel(game: Game): string {
+function statusLabel(game: Game, language: Language): string {
   switch (game.status.kind) {
     case "awaitingFirstReveal":
-      return "첫 공개 대기";
+      return translate(language, "status.awaitingFirst");
     case "preparingAutoStart":
-      return "자동 시작 준비";
+      return translate(language, "status.autoPreparing");
     case "playing":
-      return "진행 중";
+      return translate(language, "status.playing");
     case "won":
-      return "승리";
+      return translate(language, "status.won");
     case "lost":
-      return "패배";
+      return translate(language, "status.lost");
     case "autoCleared":
-      return "자동 완주";
+      return translate(language, "status.autoCleared");
   }
 }
 
-function guidanceFor(game: Game): string {
+function guidanceFor(game: Game, language: Language): string {
   switch (game.status.kind) {
     case "awaitingFirstReveal":
-      return "클래식 모드입니다. 아무 닫힌 칸이나 열면 그 칸이 안전한 보드가 생성됩니다. 첫 공개 전에는 깃발 모드와 힌트를 사용할 수 없습니다.";
+      return translate(language, "hint.classicFirst");
     case "preparingAutoStart":
-      return "고정된 보드에서 자동 공개를 준비하고 있습니다.";
+      return translate(language, "guidance.preparing");
     case "playing":
-      return "진행 중입니다. 열린 숫자와 남은 지뢰 추정치를 참고하세요.";
+      return translate(language, "guidance.playing");
     case "won":
-      return "승리했습니다. 새 게임을 시작하거나 기록을 확인하세요.";
+      return translate(language, "guidance.won");
     case "lost":
-      return "지뢰를 열었습니다. 새 게임을 시작하세요.";
+      return translate(language, "guidance.lost");
     case "autoCleared":
-      return "자동 시작이 모든 안전 칸을 열었습니다. 새 게임을 시작하거나 자동 시작을 끄세요.";
+      return translate(language, "guidance.cleared");
   }
 }
 

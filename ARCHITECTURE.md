@@ -26,7 +26,8 @@ assist ----> app/controller ----> adapters/worker, storage
   Worker requests, and stale-result checks.
 - `adapters` and `ui` own browser and DOM boundaries. Inputs crossing those boundaries are
   parsed from `unknown`; `adapters/highScores` validates the versioned local score document and
-  treats browser storage failure as an explicit in-memory fallback.
+  treats browser storage failure as an explicit in-memory fallback. The UI owns Korean/English
+  localization, CC0 audio playback, and deduced-hint explanations derived only from public clues.
 
 ## State model
 
@@ -75,5 +76,5 @@ are recreated per request for isolation, and Worker failure is explicit.
 ## Offline build
 
 `scripts/build.mjs` bundles the Worker entry to an IIFE string, injects it into the app bundle,
-and inlines app JavaScript and CSS into one HTML file. No external URLs, fonts, imports, or
-service workers are permitted in the artifact.
+embeds the small CC0 WAV samples as data URLs, and inlines app JavaScript and CSS into one HTML
+file. No external URLs, fonts, runtime imports, or service workers are permitted in the artifact.

@@ -3,12 +3,12 @@
 ## Checks
 
 - `npm run typecheck` — pass.
-- `npm test` — pass (12 files, 114 tests).
+- `npm test` — pass (13 files, 119 tests).
 - `npm run benchmark:solver` — pass; 144 deterministic snapshots measured (see the issue #6
   results below).
-- `npm run build` — pass; generated `dist/minesweeper.html` (146,100 bytes). No external URLs,
+- `npm run build` — pass; generated `dist/minesweeper.html` (188,114 bytes). No external URLs,
   script/style references, or imports were found in the artifact.
-- `npm run test:browser` — pass (8 Playwright smoke tests) against the generated artifact opened
+- `npm run test:browser` — pass (10 Playwright smoke tests) against the generated artifact opened
   directly from `file://` with the Playwright-managed Chromium build.
 - Clean install — `npm ci` without flags passed in a fresh directory with npm 11.21.2 and npm
   12.2.2. `npm ls esbuild` resolves one 0.28.2 used by both the root build and Vite.
@@ -20,15 +20,37 @@ Worker-backed hints, cancellation of a pending hint when board input changes the
 mine-truth isolation, a local score after a timed human victory, board-configuration filtering and
 separate rescue/no-rescue score tracks, reload persistence, flag mode disabled before the classic
 first reveal, a multi-input victory with fractional elapsed time surviving reload, exclusion of a
-hint-only untimed victory, no external requests, and no page or console errors.
+hint-only untimed victory, distinct colors for numbers 1–8, sound playback/toggle behavior, a
+non-covering deduced-hint explanation with highlighted clues, Korean-default/English UI and saved
+language preference, no external requests, and no page or console errors.
+
+## Issue #12 verification
+
+- Efficiency calculations and high-score sorting retain values for deduced- and rescue-assisted wins.
+  The browser test wins a timed 2×2 / 3 board in English and checks `100.0%` in the result and
+  stored high-score row; a zero-input hint-only victory remains unrecorded.
+- The English-language browser test checks the Korean clean-install default, translated controls,
+  settings, an English validation error and cell accessibility label, result/high-score strings,
+  and language persistence after reloading the `file://` page.
+- A deterministic 5×5 / 5 board verifies a deduced-hint explanation uses public clues and total mine
+  count, distinguishes a complete solve, highlights the selected tile and adjacent clues, remains
+  below the board, and translates when the language changes while it is open.
+- Browser coverage reads computed styles for number classes 1–8 and confirms eight distinct colors.
+  This exposed and fixed a specificity bug where `.cell.open` overrode the number-color rules.
+- Audio playback is stubbed in the browser test: a reveal requests one sound, the sound toggle turns
+  off playback for later tile actions, and the single-file page makes no external requests. Kenney
+  Interface Sounds CC0 attribution/license is bundled in `src/assets/README.md`.
+- `npm run typecheck`, `npm test` (13 files, 119 tests), `npm run build` (188,114-byte single HTML),
+  and `npm run test:browser` (10 tests) pass. Playwright 1.65.0 / Chromium 158.0.8127.18 on Node
+  26.13.1 and npm 12.2.2; Firefox is unavailable in this environment.
 
 ## Issue #10 verification
 
 - Unit tests cover hand-checked 3BV cases: an all-number board, a single zero region, two separated
   zero regions with isolated numbers, remaining 3BV after a zero expansion, and a fully opened
   board. Efficiency tests cover the total-3BV classic path, the remaining-3BV auto-start path, zero
-  denominators, and missing legacy fields. Efficiency is withheld (`null`) from wins that applied a
-  deduced or rescue hint, matching the metric contract.
+  denominators, and missing legacy fields. The original v0.2.0 rule withheld efficiency from hinted
+  wins; issue #12 supersedes that rule and verifies efficiency remains available when metrics exist.
 - High-score tests cover optional 3BV/remaining-3BV/input persistence, rejection of invalid metric
   values, and time/3BV/efficiency sorting without mutating the stored fallback order.
 - Game tests cover pause freezing elapsed time, ignoring reveal and flag input while paused,

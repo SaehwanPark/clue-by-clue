@@ -3,6 +3,7 @@ import {
   DEFAULT_SETTINGS,
   PRESETS,
   boardFor,
+  describeConfig,
   validateDimensions,
   validateSettings,
   type UserSettings,
@@ -42,10 +43,18 @@ describe("board settings validation", () => {
     }
   });
 
-  it("rejects invalid dimensions and boards over 1200 cells", () => {
+  it("rejects invalid dimensions in Korean and English", () => {
     expect(validateDimensions(1, 10)).toMatch(/가로/);
     expect(validateDimensions(10, 41)).toMatch(/세로/);
     expect(validateDimensions(40, 40)).toMatch(/1,200/);
+    expect(validateDimensions(1, 10, "en")).toBe("Width must be an integer from 2 to 40.");
+  });
+
+  it("describes the current board in the selected language", () => {
+    const validation = validateSettings({ ...BASE, customWidth: 5, customHeight: 5, customMines: 1 });
+    expect(validation.ok).toBe(true);
+    if (!validation.ok) return;
+    expect(describeConfig(validation.config, "en")).toBe("5×5 / 1 mine · Classic");
   });
 
   it("rejects mine counts outside 1..cellCount-1", () => {

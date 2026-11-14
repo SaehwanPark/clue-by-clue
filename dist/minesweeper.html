@@ -79,6 +79,21 @@ button {
   line-height: 1.5;
 }
 
+.header-controls label {
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.header-controls select {
+  min-width: 125px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: #111923;
+  padding: 7px 9px;
+}
+
 .layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -184,6 +199,11 @@ button {
     0 0 14px color-mix(in srgb, var(--accent) 70%, transparent);
 }
 
+.cell.hint-related:not(.hinted) {
+  outline: 2px dashed var(--accent-strong);
+  outline-offset: -4px;
+}
+
 .cell.open {
   border-color: #263543;
   background: var(--open);
@@ -227,14 +247,14 @@ button {
   color: var(--danger);
 }
 
-.n1 { color: #8bb8ff; }
-.n2 { color: #7be3a6; }
-.n3 { color: #ff9f9f; }
-.n4 { color: #c6a7ff; }
-.n5 { color: #ffbe74; }
-.n6 { color: #7ee2df; }
-.n7 { color: #f0d27a; }
-.n8 { color: #d7dce2; }
+.cell.open.n1 { color: #8bb8ff; }
+.cell.open.n2 { color: #7be3a6; }
+.cell.open.n3 { color: #ff9f9f; }
+.cell.open.n4 { color: #c6a7ff; }
+.cell.open.n5 { color: #ffbe74; }
+.cell.open.n6 { color: #7ee2df; }
+.cell.open.n7 { color: #f0d27a; }
+.cell.open.n8 { color: #d7dce2; }
 
 .toolbar {
   display: flex;
@@ -368,6 +388,30 @@ button {
 .checkbox-field input {
   width: auto;
   accent-color: var(--accent);
+}
+
+.hint-explanation {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid #4f9b89;
+  border-radius: 8px;
+  background: #142720;
+}
+
+.hint-explanation[hidden] {
+  display: none;
+}
+
+.hint-explanation h3 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.hint-explanation p {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 0.84rem;
+  line-height: 1.5;
 }
 
 .hint-text,
@@ -1393,7 +1437,6 @@ button {
     ]);
   }
   function scoreEfficiency(score) {
-    if (score.deducedHints > 0 || score.rescueHints > 0) return null;
     const numerator = score.startMode === "auto" ? score.remainingThreeBV ?? score.threeBV : score.threeBV;
     if (numerator === void 0 || score.inputs === void 0 || score.inputs <= 0) return null;
     return numerator / score.inputs;
@@ -1759,6 +1802,19 @@ button {
     };
   }
 
+  // src/ui/hintExplanation.ts
+  function buildHintExplanation(snapshot, index, outcome) {
+    const grid = createGrid(snapshot.width, snapshot.height);
+    const adjacent = new Set(neighborsOf(grid, cellIndex(index)));
+    return {
+      index,
+      width: snapshot.width,
+      totalMines: snapshot.mines,
+      outcome,
+      relatedClues: snapshot.revealed.filter((clue) => adjacent.has(clue.index))
+    };
+  }
+
   // src/settings.ts
   var PRESETS = {
     beginner: { label: "\uCD08\uAE09", width: 9, height: 9, mines: 10 },
@@ -1775,24 +1831,30 @@ button {
     targetSafeCount: 10,
     clickLimit: 20
   };
-  function validateSettings(settings) {
+  function validateSettings(settings, language = "ko") {
     const board = boardFor(settings);
-    const dimensionError = validateDimensions(board.width, board.height);
+    const dimensionError = validateDimensions(board.width, board.height, language);
     if (dimensionError !== null) return { ok: false, message: dimensionError };
     try {
       assertMineCount(board.mines, board.width * board.height);
     } catch {
       return {
         ok: false,
-        message: `\uC9C0\uB8B0 \uC218\uB294 1 \uC774\uC0C1 ${board.width * board.height - 1} \uC774\uD558\uC5EC\uC57C \uD569\uB2C8\uB2E4.`
+        message: language === "ko" ? `\uC9C0\uB8B0 \uC218\uB294 1 \uC774\uC0C1 ${board.width * board.height - 1} \uC774\uD558\uC5EC\uC57C \uD569\uB2C8\uB2E4.` : `Mines must be between 1 and ${board.width * board.height - 1}.`
       };
     }
     if (settings.autoStartEnabled) {
       if (!Number.isInteger(settings.targetSafeCount) || settings.targetSafeCount < 1 || settings.targetSafeCount > 20) {
-        return { ok: false, message: "\uBAA9\uD45C \uD655\uC815 \uC548\uC804 \uCE78 \uC218 K\uB294 1\u201320\uC758 \uC815\uC218\uC5EC\uC57C \uD569\uB2C8\uB2E4." };
+        return {
+          ok: false,
+          message: language === "ko" ? "\uBAA9\uD45C \uD655\uC815 \uC548\uC804 \uCE78 \uC218 K\uB294 1\u201320\uC758 \uC815\uC218\uC5EC\uC57C \uD569\uB2C8\uB2E4." : "Safe target K must be an integer from 1 to 20."
+        };
       }
       if (!Number.isInteger(settings.clickLimit) || settings.clickLimit < 1 || settings.clickLimit > 20) {
-        return { ok: false, message: "\uC790\uB3D9 \uD074\uB9AD \uC0C1\uD55C A\uB294 1\u201320\uC758 \uC815\uC218\uC5EC\uC57C \uD569\uB2C8\uB2E4." };
+        return {
+          ok: false,
+          message: language === "ko" ? "\uC790\uB3D9 \uD074\uB9AD \uC0C1\uD55C A\uB294 1\u201320\uC758 \uC815\uC218\uC5EC\uC57C \uD569\uB2C8\uB2E4." : "Auto-click limit A must be an integer from 1 to 20."
+        };
       }
     }
     const config = settings.autoStartEnabled ? {
@@ -1824,19 +1886,24 @@ button {
     }
     return PRESETS[settings.difficulty];
   }
-  function validateDimensions(width, height) {
+  function validateDimensions(width, height, language = "ko") {
     if (!Number.isInteger(width) || width < 2 || width > 40) {
-      return "\uAC00\uB85C\uB294 2\u201340\uC758 \uC815\uC218\uC5EC\uC57C \uD569\uB2C8\uB2E4.";
+      return language === "ko" ? "\uAC00\uB85C\uB294 2\u201340\uC758 \uC815\uC218\uC5EC\uC57C \uD569\uB2C8\uB2E4." : "Width must be an integer from 2 to 40.";
     }
     if (!Number.isInteger(height) || height < 2 || height > 40) {
-      return "\uC138\uB85C\uB294 2\u201340\uC758 \uC815\uC218\uC5EC\uC57C \uD569\uB2C8\uB2E4.";
+      return language === "ko" ? "\uC138\uB85C\uB294 2\u201340\uC758 \uC815\uC218\uC5EC\uC57C \uD569\uB2C8\uB2E4." : "Height must be an integer from 2 to 40.";
     }
     if (width * height > 1200) {
-      return "\uBCF4\uB4DC\uB294 \uCD5C\uB300 1,200\uCE78\uC774\uC5B4\uC57C \uD569\uB2C8\uB2E4.";
+      return language === "ko" ? "\uBCF4\uB4DC\uB294 \uCD5C\uB300 1,200\uCE78\uC774\uC5B4\uC57C \uD569\uB2C8\uB2E4." : "A board can have at most 1,200 cells.";
     }
     return null;
   }
-  function describeConfig(config) {
+  function describeConfig(config, language = "ko") {
+    if (language === "en") {
+      const start2 = config.startMode === "auto" ? `Auto-start \xB7 K ${config.autoStart.targetSafeCount} / A ${config.autoStart.clickLimit}` : "Classic";
+      const mineLabel = config.mines === 1 ? "mine" : "mines";
+      return `${config.width}\xD7${config.height} / ${config.mines} ${mineLabel} \xB7 ${start2}`;
+    }
     const start = config.startMode === "auto" ? `\uC790\uB3D9 \uC2DC\uC791 \xB7 K ${config.autoStart.targetSafeCount} / A ${config.autoStart.clickLimit}` : "\uD074\uB798\uC2DD";
     return `${config.width}\xD7${config.height} / \uC9C0\uB8B0 ${config.mines} \xB7 ${start}`;
   }
@@ -1864,11 +1931,291 @@ button {
     return (/* @__PURE__ */ new Date()).toISOString();
   }
 
+  // src/assets/kenney-click-002.wav
+  var kenney_click_002_default = "data:audio/wave;base64,UklGRkYEAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAATElTVBoAAABJTkZPSVNGVA4AAABMYXZmNTguNDUuMTAwAGRhdGEABAAAxwMhKxdOX2cKdPFy4mRXTPAsIQtR61rRI8ApuaS8oMkT3k/3MRKPK55AHk+9VSNU1Eo6O00nSRF++/7njNhnzhvKtsvI0mreau1W/qcP4R+fLdc31z06Pw48xzQyKl0dZA9qAXr0ZOnI4AvbUtiW2JzbCuFs6C3xvvqJBPgNhxbBHVEjAye5KHYoUyZ7Ijsd5xbhD5IIXwGl+rP0vu/t60bpv+dF57fn9ujp6nrtmfAq9A34K/xhAIsEhggxDHMPOBJ1FCMWOxe6F6IX9Ra8FQEU0RFDD20MaAlPBjgDMwBQ/Zv6Ifjr9fzzWvIF8f/vSu/n7tXuD++U713wY/Gc8v7zgvUg99T4m/pu/En+JwAFAtsDowVXB/AIaAq4C9oMyA1+DvoOOg8+DwQPjg7eDfQMzwtzCuUILQdUBWkDegGX/839Lfy/+oz5lvjb91X3/vbM9rj2tva/9s322fbh9uH22fbJ9rP2mfZ+9mb2U/ZH9kb2UvZt9pr22PYp94z3AfiG+Bj5tvlc+gj7tftg/AX9ov01/rz+NP+c//T/OwBzAJwAuQDOANwA5wDzAAQBHAE8AWYBmwHYARsCYgKpAusCJQNWA3wDlQOiA6QDnAOMA3UDWgM6AxgD9QLRAqwCiAJlAkMCIgICAuQBxwGqAY4BcQFUATcBGAH5ANkAuQCZAHgAWAA3ABYA9f/U/7T/lP9z/1T/Nf8W//n+3P7A/qT+iv5w/lf+P/4n/hD++f3j/c79uf2k/ZH9ff1q/Vf9RP0x/R79C/35/Ob80/zC/LD8n/yO/H78b/xh/FP8R/w8/DD8JfwZ/A78Avz3++v74PvX+877xvvA+7v7uPu1+7P7svuw+677q/un+6H7nPuX+5H7jPuI+4b7hPuE+4X7h/uK+4z7jvuQ+5H7kvuS+5H7kPuO+4z7ivuI+4b7hPuE+4T7g/uD+4P7g/uD+4T7hfuF+4f7ivuM+4/7kvuW+5n7nfug+6P7pfum+6f7p/un+6j7qvut+7D7tPu5+7/7xvvN+9P72Pvd+9/74fvj++T75fvm++j76/vv+/T7+fv++wT8CvwO/BL8FfwW/Bf8GPwY/Bn8G/wd/CH8Jvwr/DD8Nfw5/D38QPxC/Ef8TPxR/Fj8X/xm/Gr8a/xp/GX8XvxY/FT8UvxW/F78aPx3/ID8dfxh/E/8Q/xN/Hv80PxS/fr9vP6I/0kA7ABiAZ4BnQFhAfMAYwDB/yH/k/4m/uT90P3o/Sj+hv70/mb/z/8lAGAAewB6AF4ALwD1/7n/hP9d/0f/Rv9Y/3n/pf/V/wQALQBMAF8AYwBaAEYAKAAEAN//u/+c/4T/df9x/3f/h/+g/8D/5P8HACkARQBaAA==";
+
+  // src/assets/kenney-click-003.wav
+  var kenney_click_003_default = "data:audio/wave;base64,UklGRsYGAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAATElTVBoAAABJTkZPSVNGVA4AAABMYXZmNTguNDUuMTAwAGRhdGGABgAATAJuIyRCVFpWaW9te2a9VVw9ZyBvAhTnlNFDxHvAV8a+1MDpqAJUHLozF0ZXUVNU1k62QZ4u6RdmANbqstngzl7LU88I2vTpDP3qECgjqzHVOsI9TToIMUEjtBJgAVPxUeS321jYYNpi4V7s6PlcCAYWYiFCKd4s+SvRJhke6RKRBnP64+/253TjuuKy5ejrhvSD/r4IFxKUGXUeSSD2HrkaHRTrCwYDY/rm8krtFuqI6ZXr8e8Q9kH9uwSzC3URcBVKF+QWWxT/D1AK6QN3/Z/38fLc76HuTu/D8bD1o/oSAG4FLgrfDSwQ6RAOEL0NNwrcBRwBbPw/+Pn04PIb8qvyePRN99r6xf6pAicG8AjICowLMgvNCYcHnwRcARD+Bvt/+K72tPWb9Vv22ffr+V388v5wAZ4DUAVkBsoGgAaWBSUEVAJOAEH+Wvy/+pL54/i5+Av5yPnV+hL8YP2h/r//qABQAbYB3AHJAYgBJQGpABsAg//i/jv+kP3j/Dr8nfsW+7L6fPp9+rz6O/vy+9n83f3q/un/wwBmAcIBzwGMAf4AMgA5/yf+Ev0Q/DP7ivof+vT5CfpZ+tn6f/s8/AL9xP12/gz/f//M/+//6f++/3T/EP+Z/hn+lf0V/Z78Nvzg+537cftb+1v7b/uW+8z7D/xc/K/8BP1Y/aX96v0j/k7+af50/m/+Wv41/gX+yv2H/T/99Pyr/Gb8J/zx+8X7pfuT+4/7mfuv+9D7/Psv/Gf8o/ze/Bb9SP1z/ZT9q/23/bj9rf2Z/Xz9Wf0x/Qb92/yx/Ij8Y/xE/Cr8FfwG/Pz7+Pv4+/v7AfwK/BT8H/wr/Df8Q/xR/F/8b/yA/JP8p/y+/NX87fwE/Rn9K/04/T/9Pv02/Sb9Dv3w/M78p/x//Fj8M/wT/Pj75PvY+9H70PvV+9376Pv0+wD8C/wW/CD8KPwv/DX8PPxE/E38V/xi/HD8fvyM/Jv8qPyz/Lz8wfzE/MP8v/y5/LD8pvyb/JD8hvx8/HL8avxi/Fv8VPxN/Ef8QPw5/DH8Kvwh/Bj8EPwI/AD8+vv2+/T78/v1+/n7/vsD/Ar8D/wU/Bf8Gfwa/Bn8GPwW/Bb8F/wY/Bz8Ivwo/C78Nfw8/EH8RvxJ/Ev8TPxL/Ev8S/xL/Ev8TfxP/FD8UvxU/FT8VfxW/FH8RPw2/C/8L/w7/Fj8h/zD/Av9WP2i/eH9Dv4l/iL+CP7a/Z/9Yf0n/fz85vzr/Av9Rf2T/e79TP6j/uv+HP8y/yz/C//V/pH+Sv4I/tT9tf2w/cX98/01/oP+1v4k/2X/k/+p/6b/jf9i/yr/7v62/oj+bP5j/nD+kP7A/vv+Of90/6b/yv/c/93/zP+t/4X/WP8u/wr/8v7n/uz+/v4d/0P/bv+X/7v/1v/n/+v/4//R/7n/nP+A/2f/Vf9M/0z/Vv9o/4D/nf+5/9P/6f/3//7//P/y/+L/zv+4/6L/kP+C/3v/e/+D/5L/pf+8/9P/6P/6/wUACwAJAAEA9P/k/9P/w/+2/67/q/+v/7j/xf/W/+f/+P8FAA4AEgAQAAgA/P/s/9v/yv+8/7H/q/+r/7D/uv/I/9f/6P/3/wMADAAQAA8ACgACAPj/7f/j/9r/1P/Q/9D/1P/b/+P/7f/3/wAABgAKAAsACQADAPv/8v/o/9//2P/T/9L/0//Y/9//6P/y//v/AgAHAAkABwADAPz/8//q/+H/2v/W/9X/2P/f/+j/8////woAEwAZABsAGQATAAoA///z/+j/3//Y/9f/2f/e/+f/8f/7/wQACwAPABAADgAIAAAA+P/v/+j/4v/f/97/4P/k/+v/8f/4////AwAHAAgABwAFAAIA/v/5//X/8v/v/+7/7v/v//H/9P/3//r//P/+//7//f/7//j/9f/x/+7/7P/r/+v/7P/u//D/8//2//j/+v/7//r/+f/4//b/9P/y//H/8f/y//P/9P/1//b/9v/2//T/8//x/+//7v/t/+7/7//w//L/9f/3//n/+v/7//v/+v/5//f/9v/0//L/8f/x//L/8//0//b/9//4//j/9//3//X/9P/z//H/8f/x//L/8//1//f/+f/7//z//f/9//z//P/7//n/+f/4//j/+f/6//v//f/+//7//v/9//v/+P/1//L/7//u/+3/7//y//X/+f/+/wIABQAHAAcABgADAAAA+//3//L/7//t/+z/7f8=";
+
+  // src/assets/kenney-click-004.wav
+  var kenney_click_004_default = "data:audio/wave;base64,UklGRsYHAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAATElTVBoAAABJTkZPSVNGVA4AAABMYXZmNTguNDUuMTAwAGRhdGGABwAAmwWz/0XXnGLUa6gkyC+HCdJfnlo7Vl5AE2XGBBpvbFsz2JpO/QnWN547j9KFx2wfOOu988ztfrsA5QbyT8sVB/66/r/4B10K09H5J527GAP8Ec3KrCrKFSgkQxbuPvvSic00IujANc8N2QEpEdLDFl/2sszq27HJ6R03+KEhf86yyfAdRgVfIyfaud4jy635GAwk0y0aEuck10/NZQ33zkjW3wzb+Q8JKeaS4bQN4e+m5y74eAw51sAQve7j2HfmhttcCvUA0gyh4obo2wPK+d8IfukaArgIiO0c7P4NzORz+xsMhBBX7QkOEv9fDlb7iQd6/EcOHPWCBWX1PvYoDo0B0fUtC1P6tf4D+DsNrvW4+DQF9vgz+pMAEA7y/M4B7fMz91AAPwTe84oE4wOFAhkG/wOzAegCQwiG/tYBmgFiCIILR/cV/Vj6l/rN/20G6/ne+/sCmQBO+hsFhQfJBM39fP7tB4oDWv4wAkcGpf/4AkQIjf3F/qwH/QZOBYwHKP3HAKv+0APT/SsBJv+NAFL7CgYMAUP+4AUJBeT8WQAMBSkGbAXS/p4F6gTYA64DqwKfBNsCMQJDBbgAdAAk/ncCcgTNAAb+8gFTAZT+8gLD/vT90AKs/vD+iAPmAa0CtAApBI8BeQKnA/cB6/5tAOEBxwH+/ugCPf9q/6cCZwA/A1oA5wJHAa7+CgJkA9sCbgFCAD//yQLvAsQCfgBxAWT/HADIAcz+0//mAS4AjABAAiP/BgDH/uf+EADVAYUB3gBzAKYByv54AiAB1QAHAWcB+wCJAEMAGgGQADAB5AA3AmUAvADM/0AABQA7AKz/8P9gAZwANgBL/7f/LwGGALYA2wBwAFb/tf+7/3QAZgBoALEAbACXAJf/0gAhAA4AbwCiAPUA0f/D/8b/iAAYAH//4/+R/0EAOwBiAGQAigDr/1AAwP+j/0AAwP+d/7D/+/8uAOH/2P/B/wgAaAAYANz/if+U/6n/hP8PAJv/7P8VAJb/HQAlAAEAx/+e/8T/FQCZ/5D/hf+P/33/ov+h/53/lv+V/wwAsf+0/8H/eP+S/3n/1v+u/6H/3P+C/8D/xf/j/8L/u/+M/57/rf/O/53/3/+3/87/nP/L/9f/qf+7/9D/vP+0/+f/uv+a/7D/oP+x/8L/rP+v/6j/tP+t/6r/pv/G/8j/9//q/+T/6f/u//z/DQASAPD/CQAIAAwA+v8AAA8AFwAGAAkA/f/8/w8AAAD//wcA8v/4//n/9f/y//T/9f/5////6/8BAPj/AQD8//7/+v///wAAAwD+/wQA//8FAAEABAACAP7/BQD//wEAAAD+/wIAAQABAP////8AAAEAAAD///////8BAAIAAAD/////AAACAAAA/v///wAAAgACAP7//f8BAAMAAQD+////AgACAAAAAAAAAAAAAAACAAEA//8AAAMAAgAAAP//AAABAAEAAAD//wAAAQD///7//v/+//7////+//7/////////AAAAAAAAAAAAAAIAAQAAAAEAAQACAAMAAgABAAIAAgACAAEAAAABAAAAAAABAAAA/v///wAA//////7/AAABAP////8AAAAA//8AAAEAAQABAAEAAAAAAAEAAgABAAAAAQABAAEAAQABAAAAAAAAAAAA//8AAAAAAAD//////v///wAA///+/wAAAQAAAAAAAAAAAAAAAgAAAP//AQACAAAAAAABAP////8BAAEA/////wAAAAAAAAAA/////wAA/////wAAAAD//wAAAQAAAP//AAAAAAEAAQABAAAAAAABAAEAAAAAAAEAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAP///v//////AAAAAP///v///wAAAAD/////AAABAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAABAAAAAAABAAAAAAABAAEAAAAAAAAAAAAAAAAAAAAAAP////8AAP////8AAAAA/////wAAAAAAAAAAAAAAAAEAAQD//wAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//8AAAAA//8AAAAA////////////////////////AAAAAP//AAAAAAAA/////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAP//AAAAAAAAAAAAAAAAAQAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAD/////AAAAAAAA//////////////////////////////7///8AAAAAAAAAAP////8AAAAAAAAAAAAAAQABAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAA/////wAA/////wAAAAD/////////////////////AAD/////AAAAAP//AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//8AAP////8AAP///////wAA/////////////wAAAAD//wAAAAAAAAAAAAAAAP//AAAAAAAAAAD/////AAAAAAAA//8AAAAA/////wAAAAD//wAAAAD//wAAAAAAAAAAAAAAAAAAAAAAAAAA";
+
+  // src/ui/tileSound.ts
+  var CLICK_SOURCES = [kenney_click_002_default, kenney_click_003_default, kenney_click_004_default];
+  var TileSound = class {
+    sounds;
+    nextSound = 0;
+    enabled = true;
+    constructor() {
+      this.sounds = typeof Audio === "undefined" ? [] : CLICK_SOURCES.map((source) => {
+        const audio = new Audio(source);
+        audio.preload = "auto";
+        audio.volume = 0.18;
+        return audio;
+      });
+    }
+    setEnabled(enabled) {
+      this.enabled = enabled;
+    }
+    play() {
+      if (!this.enabled || this.sounds.length === 0) return;
+      const sound = this.sounds[this.nextSound];
+      if (sound === void 0) return;
+      this.nextSound = (this.nextSound + 1) % this.sounds.length;
+      sound.currentTime = 0;
+      void sound.play().catch(() => {
+      });
+    }
+  };
+
+  // src/ui/i18n.ts
+  var messages = {
+    "language.label": { ko: "\uC5B8\uC5B4", en: "Language" },
+    "language.korean": { ko: "\uD55C\uAD6D\uC5B4", en: "\uD55C\uAD6D\uC5B4" },
+    "page.title": { ko: "Clue by Clue \xB7 \uC624\uD504\uB77C\uC778 \uC9C0\uB8B0\uCC3E\uAE30", en: "Clue by Clue \xB7 Offline Minesweeper" },
+    "app.tagline": {
+      ko: "\uC624\uD504\uB77C\uC778 \uB2E8\uC77C \uD30C\uC77C \uC9C0\uB8B0\uCC3E\uAE30. \uC790\uB3D9 \uC2DC\uC791\uACFC \uC815\uD655 CSP \uD78C\uD2B8\uB97C \uC0AC\uC6A9\uD560 \uC218 \uC788\uC2B5\uB2C8\uB2E4.",
+      en: "Offline, single-file Minesweeper with automatic start and exact CSP hints."
+    },
+    "button.newGame": { ko: "\uC0C8 \uAC8C\uC784", en: "New game" },
+    "button.hint": { ko: "\uD78C\uD2B8", en: "Hint" },
+    "button.flagOff": { ko: "\uAE43\uBC1C \uBAA8\uB4DC: \uB054", en: "Flag mode: off" },
+    "button.flagOn": { ko: "\uAE43\uBC1C \uBAA8\uB4DC: \uCF2C", en: "Flag mode: on" },
+    "button.pause": { ko: "\uC77C\uC2DC\uC815\uC9C0", en: "Pause" },
+    "button.resume": { ko: "\uACC4\uC18D\uD558\uAE30", en: "Resume" },
+    "button.soundOn": { ko: "\uD6A8\uACFC\uC74C: \uCF2C", en: "Sound: on" },
+    "button.soundOff": { ko: "\uD6A8\uACFC\uC74C: \uB054", en: "Sound: off" },
+    "button.highScores": { ko: "\uCD5C\uACE0 \uAE30\uB85D", en: "High scores" },
+    "button.highScoresView": { ko: "\uCD5C\uACE0 \uAE30\uB85D \uBCF4\uAE30", en: "View high scores" },
+    "metric.time": { ko: "\uC2DC\uAC04", en: "Time" },
+    "metric.remaining": { ko: "\uB0A8\uC740 \uC9C0\uB8B0(\uCD94\uC815)", en: "Mines remaining (estimate)" },
+    "metric.threeBV": { ko: "3BV", en: "3BV" },
+    "metric.status": { ko: "\uC0C1\uD0DC", en: "Status" },
+    "status.waiting": { ko: "\uB300\uAE30", en: "Waiting" },
+    "status.awaitingFirst": { ko: "\uCCAB \uACF5\uAC1C \uB300\uAE30", en: "Awaiting first reveal" },
+    "status.playing": { ko: "\uC9C4\uD589 \uC911", en: "Playing" },
+    "status.won": { ko: "\uC2B9\uB9AC", en: "Victory" },
+    "status.lost": { ko: "\uD328\uBC30", en: "Defeat" },
+    "status.autoCleared": { ko: "\uC790\uB3D9 \uC644\uC8FC", en: "Auto-cleared" },
+    "board.game": { ko: "\uAC8C\uC784", en: "Game" },
+    "board.grid": { ko: "\uC9C0\uB8B0\uCC3E\uAE30 \uBCF4\uB4DC", en: "Minesweeper board" },
+    "pause.title": { ko: "\uC77C\uC2DC\uC815\uC9C0", en: "Paused" },
+    "pause.body": {
+      ko: "\uBCF4\uB4DC\uB97C \uAC00\uB838\uC2B5\uB2C8\uB2E4. \uACC4\uC18D\uD558\uAE30\uB97C \uB204\uB974\uBA74 \uD0C0\uC774\uBA38\uC640 \uD310\uC774 \uC774\uC5B4\uC9D1\uB2C8\uB2E4.",
+      en: "The board is hidden. Resume to continue the game and timer."
+    },
+    "legend": {
+      ko: "\uC88C\uD074\uB9AD: \uC5F4\uAE30/\uCF54\uB4DC \xB7 \uC6B0\uD074\uB9AD \uB610\uB294 F: \uAE43\uBC1C \xB7 \uBC29\uD5A5\uD0A4: \uC774\uB3D9 \xB7 Enter/Space: \uC5F4\uAE30/\uCF54\uB4DC",
+      en: "Left-click: reveal/chord \xB7 Right-click or F: flag \xB7 Arrows: move \xB7 Enter/Space: reveal/chord"
+    },
+    "hintExplanation.title": { ko: "\uC774 \uCE78\uC740 \uC65C \uC548\uC804\uD55C\uAC00\uC694?", en: "Why is this tile safe?" },
+    "button.close": { ko: "\uB2EB\uAE30", en: "Close" },
+    "result.win": { ko: "\uC2B9\uB9AC", en: "Victory" },
+    "result.loss": { ko: "\uD328\uBC30", en: "Defeat" },
+    "result.autoCleared": { ko: "\uC790\uB3D9 \uC644\uC8FC", en: "Auto-cleared" },
+    "settings.title": { ko: "\uC0C8 \uD310 \uC124\uC815", en: "New game settings" },
+    "settings.difficulty": { ko: "\uB09C\uC774\uB3C4", en: "Difficulty" },
+    "settings.beginner": { ko: "\uCD08\uAE09 \xB7 9\xD79 / 10", en: "Beginner \xB7 9\xD79 / 10" },
+    "settings.intermediate": { ko: "\uC911\uAE09 \xB7 16\xD716 / 40", en: "Intermediate \xB7 16\xD716 / 40" },
+    "settings.expert": { ko: "\uACE0\uAE09 \xB7 30\xD716 / 99", en: "Expert \xB7 30\xD716 / 99" },
+    "settings.custom": { ko: "\uC0AC\uC6A9\uC790 \uC815\uC758", en: "Custom" },
+    "settings.width": { ko: "\uAC00\uB85C (2\u201340)", en: "Width (2\u201340)" },
+    "settings.height": { ko: "\uC138\uB85C (2\u201340)", en: "Height (2\u201340)" },
+    "settings.mines": { ko: "\uC9C0\uB8B0 \uC218", en: "Mines" },
+    "settings.autoStart": { ko: "\uC790\uB3D9 \uC2DC\uC791 \uC0AC\uC6A9", en: "Enable auto-start" },
+    "settings.targetSafe": { ko: "\uBAA9\uD45C \uC548\uC804 K", en: "Safe target K" },
+    "settings.clickLimit": { ko: "\uC790\uB3D9 \uD074\uB9AD \uC0C1\uD55C A", en: "Auto-click limit A" },
+    "settings.note": {
+      ko: "\uC124\uC815 \uBCC0\uACBD\uC740 \uB2E4\uC74C \uD310\uBD80\uD130 \uC801\uC6A9\uB429\uB2C8\uB2E4. \uC0AC\uC6A9\uC790 \uC815\uC758\uB294 \uCD5C\uB300 1,200\uCE78\uC785\uB2C8\uB2E4. \uC790\uB3D9 \uC2DC\uC791\uC740 \uCD94\uCE21 \uC5C6\uB294 \uD310\uC744 \uBCF4\uC7A5\uD558\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.",
+      en: "Changes apply to the next game. Custom boards allow up to 1,200 cells. Auto-start does not guarantee a guess-free board."
+    },
+    "instructions.title": { ko: "\uD78C\uD2B8\uC640 \uC870\uC791", en: "Hints and controls" },
+    "instructions.hints": {
+      ko: "\uD78C\uD2B8\uB294 \uC5F4\uB9B0 \uCE78\uC774\uB098 \uAE43\uBC1C\uC5D0 \uC778\uC811\uD55C \uB2EB\uD78C \uCE78 \uC911 \uACF5\uAC1C \uC22B\uC790\uB85C \uC548\uC804\uC774 \uC99D\uBA85\uB41C \uCE78\uC744 \uBA3C\uC800 \uC5FD\uB2C8\uB2E4. \uD655\uC815\uD560 \uC218 \uC5C6\uC744 \uB54C\uB9CC \uC644\uC804\uD55C \uBD84\uC11D \uB4A4 \uC2E4\uC81C \uC548\uC804 \uCE78\uC744 \uAD6C\uC81C\uB85C \uC5FD\uB2C8\uB2E4.",
+      en: "Hints first reveal a closed tile next to an open tile or flag when visible numbers prove it safe. Only after a complete analysis finds no proof may a true safe tile be opened as a rescue."
+    },
+    "instructions.mouse": {
+      ko: "\uC6B0\uD074\uB9AD\uC73C\uB85C \uAE43\uBC1C\uC744 \uAF42\uACE0, \uC5F4\uB9B0 \uC22B\uC790\uB97C \uB2E4\uC2DC \uB204\uB974\uBA74 \uC8FC\uBCC0\uC744 \uD55C \uBC88\uC5D0 \uC5FD\uB2C8\uB2E4(\uCF54\uB4DC). \uC798\uBABB \uAF42\uC740 \uAE43\uBC1C\uB85C \uCF54\uB4DC\uB97C \uC4F0\uBA74 \uD328\uBC30\uD569\uB2C8\uB2E4.",
+      en: "Right-click to flag. Click an open number to reveal its neighbors (chord); an incorrect flag can make a chord lose the game."
+    },
+    "instructions.touch": {
+      ko: "\uD130\uCE58 \uAE30\uAE30\uC5D0\uC11C\uB294 \u2018\uAE43\uBC1C \uBAA8\uB4DC\u2019\uB97C \uCF1C\uACE0 \uCE78\uC744 \uB20C\uB7EC \uAE43\uBC1C\uC744 \uD1A0\uAE00\uD569\uB2C8\uB2E4.",
+      en: "On touch devices, turn on flag mode and tap a tile to toggle its flag."
+    },
+    "highScores.title": { ko: "\uCD5C\uACE0 \uAE30\uB85D", en: "High scores" },
+    "highScores.configLabel": { ko: "\uBE44\uAD50\uD560 \uBCF4\uB4DC \uC124\uC815", en: "Board configuration" },
+    "highScores.sortLabel": { ko: "\uC815\uB82C \uAE30\uC900", en: "Sort by" },
+    "highScores.sortTime": { ko: "\uC2DC\uAC04 (\uBE60\uB978 \uC21C)", en: "Time (fastest first)" },
+    "highScores.sortThreeBV": { ko: "3BV (\uB192\uC740 \uC21C)", en: "3BV (highest first)" },
+    "highScores.sortEfficiency": { ko: "\uD6A8\uC728 (\uB192\uC740 \uC21C)", en: "Efficiency (highest first)" },
+    "highScores.noRescueTitle": { ko: "\uAD6C\uC81C \uD78C\uD2B8 \uC5C6\uC774 (\uCD94\uB860 \uD78C\uD2B8 \uD5C8\uC6A9)", en: "No rescue hints (deduced hints allowed)" },
+    "highScores.rescueTitle": { ko: "\uAD6C\uC81C \uD78C\uD2B8 \uC0AC\uC6A9", en: "Rescue hint used" },
+    "notice.touchFlag": { ko: "\uD130\uCE58/\uD074\uB9AD\uC774 \uAE43\uBC1C\uC744 \uD1A0\uAE00\uD569\uB2C8\uB2E4.", en: "Tap/click to toggle flags." },
+    "notice.touchReveal": { ko: "\uD130\uCE58/\uD074\uB9AD\uC774 \uCE78\uC744 \uC5FD\uB2C8\uB2E4.", en: "Tap/click to reveal tiles." },
+    "notice.settingsNextGame": { ko: "\uC124\uC815 \uBCC0\uACBD\uC740 \uB2E4\uC74C \uD310\uBD80\uD130 \uC801\uC6A9\uB429\uB2C8\uB2E4.", en: "Settings apply to the next game." },
+    "notice.pausedResume": { ko: "\uC77C\uC2DC\uC815\uC9C0\uB97C \uD574\uC81C\uD588\uC2B5\uB2C8\uB2E4. \uD0C0\uC774\uBA38\uC640 \uD310\uC774 \uC774\uC5B4\uC9D1\uB2C8\uB2E4.", en: "Resumed. The timer and game continue." },
+    "notice.paused": { ko: "\uC77C\uC2DC\uC815\uC9C0\uD588\uC2B5\uB2C8\uB2E4. \uBCF4\uB4DC\uB294 \uC644\uC804\uD788 \uAC00\uB824\uC9C0\uACE0 \uD0C0\uC774\uBA38\uB3C4 \uBA48\uCDA5\uB2C8\uB2E4.", en: "Paused. The board is hidden and the timer is stopped." },
+    "notice.pausedInput": { ko: "\uC77C\uC2DC\uC815\uC9C0 \uC911\uC5D0\uB294 \uBCF4\uB4DC\uB97C \uC870\uC791\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.", en: "The board cannot be changed while paused." },
+    "notice.autoPreparing": { ko: "\uC790\uB3D9 \uC2DC\uC791\uC744 \uC900\uBE44\uD558\uB294 \uC911\uC785\uB2C8\uB2E4. \uC7A0\uC2DC \uAE30\uB2E4\uB824 \uC8FC\uC138\uC694.", en: "Preparing auto-start. Please wait." },
+    "notice.firstRevealOnly": { ko: "\uCCAB \uACF5\uAC1C\uB294 \uC9C0\uC815\uB41C \uCE78\uC5D0\uC11C\uB9CC \uAC00\uB2A5\uD569\uB2C8\uB2E4.", en: "Only the selected tile can be revealed first." },
+    "notice.openFlag": { ko: "\uC5F4\uB9B0 \uCE78\uC5D0\uB294 \uAE43\uBC1C\uC744 \uB193\uC744 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.", en: "You cannot flag an open tile." },
+    "notice.wastedInput": { ko: "\uC5F4\uB9B0 \uCE78\uC774\uAC70\uB098 \uAE43\uBC1C\uC774\uB77C \uC774 \uC785\uB825\uC740 \uB0AD\uBE44\uB85C \uAE30\uB85D\uB429\uB2C8\uB2E4.", en: "This open or flagged tile makes the input count as wasted." },
+    "notice.classicNoFlag": { ko: "\uD074\uB798\uC2DD \uCCAB \uACF5\uAC1C \uC804\uC5D0\uB294 \uAE43\uBC1C\uC744 \uC0AC\uC6A9\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.", en: "Flags are unavailable before the first classic reveal." },
+    "notice.hintCancelled": { ko: "\uBCF4\uB4DC \uC785\uB825\uC73C\uB85C \uC9C4\uD589 \uC911\uC778 \uD78C\uD2B8 \uC694\uCCAD\uC744 \uCDE8\uC18C\uD588\uC2B5\uB2C8\uB2E4.", en: "The board changed, so the pending hint was cancelled." },
+    "notice.win": { ko: "\uBAA8\uB4E0 \uC548\uC804 \uCE78\uC744 \uC5F4\uC5C8\uC2B5\uB2C8\uB2E4. \uC2B9\uB9AC!", en: "All safe tiles are open. You win!" },
+    "notice.loss": { ko: "\uC9C0\uB8B0\uB97C \uC5F4\uC5C8\uC2B5\uB2C8\uB2E4. \uD328\uBC30.", en: "You hit a mine. Game over." },
+    "notice.statusAutoCleared": { ko: "\uC790\uB3D9 \uC2DC\uC791\uC774 \uBAA8\uB4E0 \uC548\uC804 \uCE78\uC744 \uC5F4\uC5C8\uC2B5\uB2C8\uB2E4. \uAE30\uB85D\uB418\uC9C0 \uC54A\uB294 \uD310\uC785\uB2C8\uB2E4.", en: "Auto-start opened every safe tile. This game is not recorded." },
+    "cell.rowCol": { ko: "\uD589 {row}, \uC5F4 {col}", en: "Row {row}, column {col}" },
+    "cell.correctFlag": { ko: ", \uC9C0\uB8B0\uB85C \uB9DE\uAC8C \uD45C\uC2DC\uD55C \uCE78", en: ", correctly flagged mine" },
+    "cell.exploded": { ko: ", \uC2E4\uD328\uD55C \uC9C0\uB8B0, \uD3ED\uBC1C\uD568", en: ", exploded mine" },
+    "cell.undiscovered": { ko: ", \uBBF8\uBC1C\uACAC \uC9C0\uB8B0", en: ", undiscovered mine" },
+    "cell.wrongFlag": { ko: ", \uC798\uBABB \uD45C\uC2DC\uD55C \uAE43\uBC1C", en: ", incorrect flag" },
+    "cell.openNumber": { ko: ", \uC5F4\uB9BC, {count} \uC778\uC811 \uC9C0\uB8B0", en: ", open, {count} adjacent mines" },
+    "cell.openEmpty": { ko: ", \uC5F4\uB9BC, \uBE48 \uCE78", en: ", open, empty" },
+    "cell.flag": { ko: ", \uAE43\uBC1C", en: ", flagged" },
+    "cell.noFlagYet": { ko: " (\uCCAB \uACF5\uAC1C \uC804\uC5D0\uB294 \uC0AC\uC6A9\uD560 \uC218 \uC5C6\uC74C)", en: " (unavailable before the first reveal)" },
+    "cell.closed": { ko: ", \uB2EB\uD78C \uCE78", en: ", closed" },
+    "pause.flagTitle": { ko: "\uC77C\uC2DC\uC815\uC9C0\uB97C \uD574\uC81C\uD55C \uB4A4 \uC0AC\uC6A9\uD560 \uC218 \uC788\uC2B5\uB2C8\uB2E4.", en: "Resume before using flag mode." },
+    "pause.flagActiveTitle": { ko: "\uBCF4\uB4DC \uC785\uB825\uC774 \uAE43\uBC1C\uC744 \uD1A0\uAE00\uD558\uB3C4\uB85D \uC804\uD658\uD569\uB2C8\uB2E4.", en: "Board input will toggle flags." },
+    "pause.flagUnavailableTitle": { ko: "\uC9C4\uD589 \uC911\uC778 \uD310\uC5D0\uC11C\uB9CC \uAE43\uBC1C \uBAA8\uB4DC\uB97C \uC0AC\uC6A9\uD560 \uC218 \uC788\uC2B5\uB2C8\uB2E4.", en: "Flag mode is available only during a game." },
+    "pause.resumeTitle": { ko: "\uD0C0\uC774\uBA38\uC640 \uBCF4\uB4DC \uC870\uC791\uC744 \uB2E4\uC2DC \uC2DC\uC791\uD569\uB2C8\uB2E4.", en: "Resume the timer and board input." },
+    "pause.pauseTitle": { ko: "\uBCF4\uB4DC\uB97C \uC644\uC804\uD788 \uAC00\uB9AC\uACE0 \uD0C0\uC774\uBA38\uB97C \uBA48\uCDA5\uB2C8\uB2E4.", en: "Hide the board and stop the timer." },
+    "hint.pendingTitle": { ko: "\uD604\uC7AC \uD310\uC758 \uD78C\uD2B8\uB97C \uACC4\uC0B0\uD558\uACE0 \uC788\uC2B5\uB2C8\uB2E4.", en: "Calculating a hint for this board." },
+    "hint.unavailableTitle": { ko: "\uC9C4\uD589 \uC911\uC778 \uD310\uC5D0\uC11C\uB9CC \uD78C\uD2B8\uB97C \uC0AC\uC6A9\uD560 \uC218 \uC788\uC2B5\uB2C8\uB2E4.", en: "Hints are available only during a game." },
+    "hint.proofTitle": { ko: "\uACF5\uAC1C \uC815\uBCF4\uB85C \uD655\uC815 \uC548\uC804 \uCE78\uC744 \uCC3E\uC2B5\uB2C8\uB2E4.", en: "Find a tile proven safe by public information." },
+    "hint.workerUnavailableTitle": { ko: "\uC774 \uBE0C\uB77C\uC6B0\uC800\uC5D0\uC11C\uB294 Worker \uD78C\uD2B8\uB97C \uC0AC\uC6A9\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.", en: "Worker hints are unavailable in this browser." },
+    "threeBV.classicTitle": { ko: "\uD074\uB798\uC2DD \uBCF4\uB4DC\uB294 \uCCAB \uACF5\uAC1C \uB4A4\uC5D0 3BV\uAC00 \uC815\uD574\uC9D1\uB2C8\uB2E4.", en: "3BV is determined after the first reveal in classic mode." },
+    "threeBV.description": { ko: "\uBC30\uCE58\uB97C \uC544\uB294 \uC0C1\uD0DC\uC5D0\uC11C \uD544\uC694\uD55C \uCD5C\uC18C \uACF5\uAC1C \uC791\uC5C5\uB7C9(3BV)\uC785\uB2C8\uB2E4.", en: "3BV is the minimum number of reveals with the mine layout known." },
+    "status.autoPreparing": { ko: "\uC790\uB3D9 \uC2DC\uC791 \uC900\uBE44", en: "Preparing auto-start" },
+    "status.paused": { ko: "\uC77C\uC2DC\uC815\uC9C0", en: "Paused" },
+    "button.hintPending": { ko: "\uD78C\uD2B8 \uACC4\uC0B0 \uC911\u2026", en: "Calculating hint\u2026" },
+    "auto.progress": { ko: "\uC790\uB3D9 \uC2DC\uC791 \uBD84\uC11D \uC911 \xB7 \uC790\uB3D9 \uD074\uB9AD {clicks}\uD68C \xB7 \uC5F4\uB9B0 \uCE78 {opened}", en: "Auto-start analysis \xB7 {clicks} automatic clicks \xB7 {opened} tiles opened" },
+    "result.label.autoStart": { ko: "\uC790\uB3D9 \uC2DC\uC791", en: "Auto-start" },
+    "result.label.record": { ko: "\uAE30\uB85D", en: "Record" },
+    "result.label.time": { ko: "\uC2DC\uAC04", en: "Time" },
+    "result.label.inputs": { ko: "\uC785\uB825", en: "Inputs" },
+    "result.label.hints": { ko: "\uD78C\uD2B8", en: "Hints" },
+    "result.label.threeBV": { ko: "3BV", en: "3BV" },
+    "result.label.mineReview": { ko: "\uC9C0\uB8B0 \uAC80\uD1A0", en: "Mine review" },
+    "result.label.board": { ko: "\uBCF4\uB4DC", en: "Board" },
+    "result.autoStart": { ko: "\uBAA8\uB4E0 \uC548\uC804 \uCE78\uC744 \uC790\uB3D9\uC73C\uB85C \uC5F4\uC5C8\uC2B5\uB2C8\uB2E4.", en: "Every safe tile was opened automatically." },
+    "result.notRecorded": { ko: "\uC800\uC7A5\uD558\uC9C0 \uC54A\uC74C", en: "Not recorded" },
+    "result.inputs": { ko: "{total} (\uC720\uD6A8 {valid} / \uB0AD\uBE44 {wasted})", en: "{total} (valid {valid} / wasted {wasted})" },
+    "result.hints": { ko: "\uCD94\uB860 {deduced} / \uAD6C\uC81C {rescue}", en: "Deduced {deduced} / rescue {rescue}" },
+    "result.threeBV": { ko: "\uC804\uCCB4 {total} \xB7 \uC794\uC5EC {remaining}", en: "total {total} \xB7 remaining {remaining}" },
+    "result.efficiency": { ko: "\uD6A8\uC728", en: "Efficiency" },
+    "result.untimed": { ko: "\uCCAB \uC0AC\uB78C \uBCF4\uB4DC \uC785\uB825 \uC5C6\uC774 \uB05D\uB09C \uD310\uC740 \uC800\uC7A5\uD558\uC9C0 \uC54A\uC74C", en: "Not saved: the game ended before a human board input." },
+    "result.board": { ko: "{width}\xD7{height}, \uC9C0\uB8B0 {mines}", en: "{width}\xD7{height}, {mines} {mineLabel}" },
+    "mineReview.correct": { ko: "\uB9DE\uAC8C \uD45C\uC2DC {count}", en: "correctly flagged {count}" },
+    "mineReview.exploded": { ko: "\uC2E4\uD328 {count}", en: "exploded {count}" },
+    "mineReview.undiscovered": { ko: "\uBBF8\uBC1C\uACAC {count}", en: "undiscovered {count}" },
+    "mineReview.wrong": { ko: "\uC798\uBABB\uB41C \uAE43\uBC1C {count}", en: "wrong flags {count}" },
+    "highScores.storageAvailable": {
+      ko: "\uBCF4\uB4DC \uD06C\uAE30\xB7\uC9C0\uB8B0 \uC218\xB7\uC2DC\uC791 \uBC29\uC2DD(K/A \uD3EC\uD568)\uBCC4 \uBE44\uAD50\uC785\uB2C8\uB2E4. \uCD94\uB860 \uD78C\uD2B8\uB294 \uAD6C\uC81C \uC5C6\uB294 \uC21C\uC704\uC5D0 \uD3EC\uD568\uD558\uACE0, \uAD6C\uC81C \uC0AC\uC6A9\uC740 \uB530\uB85C \uBD05\uB2C8\uB2E4.",
+      en: "Scores are grouped by board size, mine count, and start mode (including K/A). Deduced hints remain in the no-rescue track; rescue wins are separate."
+    },
+    "highScores.storageUnavailable": {
+      ko: "\uBE0C\uB77C\uC6B0\uC800 \uC800\uC7A5\uC18C\uB97C \uC0AC\uC6A9\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4. \uAE30\uB85D\uC740 \uC774 \uD398\uC774\uC9C0\uAC00 \uC5F4\uB824 \uC788\uB294 \uB3D9\uC548\uC5D0\uB9CC \uC720\uC9C0\uB429\uB2C8\uB2E4.",
+      en: "Browser storage is unavailable. Scores are kept only while this page stays open."
+    },
+    "mode.auto": { ko: "\uC790\uB3D9 \uC2DC\uC791 K {target} / A {limit}", en: "Auto-start K {target} / A {limit}" },
+    "mode.classic": { ko: "\uD074\uB798\uC2DD", en: "Classic" },
+    "score.config": { ko: "{width}\xD7{height} \xB7 \uC9C0\uB8B0 {mines} \xB7 {mode}", en: "{width}\xD7{height} \xB7 {mines} {mineLabel} \xB7 {mode}" },
+    "highScores.emptyNoRescue": { ko: "\uC774 \uC124\uC815\uC5D0\uC11C \uAD6C\uC81C \uD78C\uD2B8 \uC5C6\uC774 \uC774\uAE34 \uAE30\uB85D\uC774 \uC5C6\uC2B5\uB2C8\uB2E4.", en: "No wins without a rescue hint for this configuration." },
+    "highScores.emptyRescue": { ko: "\uC774 \uC124\uC815\uC5D0\uC11C \uAD6C\uC81C \uD78C\uD2B8\uB97C \uC0AC\uC6A9\uD574 \uC774\uAE34 \uAE30\uB85D\uC774 \uC5C6\uC2B5\uB2C8\uB2E4.", en: "No wins with a rescue hint for this configuration." },
+    "score.threeBV": { ko: "3BV \u2014", en: "3BV \u2014" },
+    "score.threeBVRemaining": { ko: "3BV {total} (\uC794\uC5EC {remaining})", en: "3BV {total} (remaining {remaining})" },
+    "score.threeBVTotal": { ko: "3BV {total}", en: "3BV {total}" },
+    "score.efficiency": { ko: "\uD6A8\uC728 {value}", en: "Efficiency {value}" },
+    "score.headingThreeBV": { ko: "{value} 3BV", en: "{value} 3BV" },
+    "score.headingEfficiency": { ko: "\uD6A8\uC728 {value}", en: "Efficiency {value}" },
+    "score.details": {
+      ko: "{config} \xB7 {threeBV} \xB7 \uD6A8\uC728 {efficiency} \xB7 \uC785\uB825 {inputs} \xB7 \uC790\uB3D9 \uD074\uB9AD {clicks}\uD68C \xB7 \uD78C\uD2B8 \uCD94\uB860 {deduced} / \uAD6C\uC81C {rescue}",
+      en: "{config} \xB7 {threeBV} \xB7 efficiency {efficiency} \xB7 inputs {inputs} \xB7 auto-clicks {clicks} \xB7 hints deduced {deduced} / rescue {rescue}"
+    },
+    "auto.clicks": { ko: "\uC790\uB3D9 \uD074\uB9AD {clicks}\uD68C \xB7 \uC5F4\uB9B0 \uCE78 {opened}", en: "{clicks} automatic clicks \xB7 {opened} tiles opened" },
+    "auto.report.target": { ko: "\uC790\uB3D9 \uC2DC\uC791: \uBAA9\uD45C \uB3C4\uB2EC \xB7 \uD655\uC815 \uC548\uC804 \uD6C4\uBCF4 {safe}\uAC1C \xB7 {clicks}{partial}", en: "Auto-start: target reached \xB7 {safe} proven-safe candidates \xB7 {clicks}{partial}" },
+    "auto.report.limit": { ko: "\uC790\uB3D9 \uC2DC\uC791: \uD074\uB9AD \uC0C1\uD55C \xB7 \uD655\uC815 \uC548\uC804 \uD6C4\uBCF4 {safe}\uAC1C \xB7 {clicks}{partial}", en: "Auto-start: click limit \xB7 {safe} proven-safe candidates \xB7 {clicks}{partial}" },
+    "auto.report.cleared": { ko: "\uC790\uB3D9 \uC2DC\uC791: \uBAA8\uB4E0 \uC548\uC804 \uCE78 \uC790\uB3D9 \uACF5\uAC1C \xB7 {clicks} \xB7 \uAE30\uB85D \uC5C6\uC74C", en: "Auto-start: all safe tiles opened automatically \xB7 {clicks} \xB7 not recorded" },
+    "auto.report.unavailable": { ko: "\uC790\uB3D9 \uC2DC\uC791: \uBD84\uC11D \uBD88\uAC00 \xB7 {clicks}", en: "Auto-start: analysis unavailable \xB7 {clicks}" },
+    "auto.partial": { ko: " \xB7 \uD0D0\uC0C9 \uC77C\uBD80 \uC644\uB8CC", en: " \xB7 search incomplete" },
+    "auto.goalUnverified": { ko: " \xB7 \uD0D0\uC0C9 \uBBF8\uC644\uB8CC(\uBAA9\uD45C \uBBF8\uD655\uC778)", en: " \xB7 search incomplete (target unverified)" },
+    "auto.searchComplete": { ko: "\uD0D0\uC0C9 \uC644\uACB0.", en: "Search complete." },
+    "auto.searchUnverified": { ko: "\uD0D0\uC0C9 \uBBF8\uC644\uB8CC\uB85C \uBAA9\uD45C \uBBF8\uD655\uC778.", en: "Search incomplete; target unverified." },
+    "auto.workerCancelled": { ko: "\uC790\uB3D9 \uC2DC\uC791 \uBD84\uC11D \uC694\uCCAD\uC774 \uCDE8\uC18C\uB418\uC5C8\uC2B5\uB2C8\uB2E4.", en: "The auto-start analysis request was cancelled." },
+    "auto.failed": { ko: "\uC790\uB3D9 \uC2DC\uC791\uC744 \uC2DC\uC791\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4. \uC0C8 \uAC8C\uC784\uC744 \uC2DC\uC791\uD574 \uC8FC\uC138\uC694.", en: "Auto-start could not begin. Please start a new game." },
+    "auto.error": { ko: "\uC790\uB3D9 \uC2DC\uC791 \uC911 \uC624\uB958\uAC00 \uBC1C\uC0DD\uD588\uC2B5\uB2C8\uB2E4.", en: "An error occurred during auto-start." },
+    "auto.analysisFailed": { ko: "\uC790\uB3D9 \uC2DC\uC791 \uBD84\uC11D\uC744 \uC644\uB8CC\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4.", en: "Auto-start analysis could not be completed." },
+    "notice.autoTarget": {
+      ko: "\uC790\uB3D9 \uC2DC\uC791 \uC644\uB8CC: \uD655\uC815 \uC548\uC804 \uD6C4\uBCF4 {safe}\uAC1C\uB97C \uD655\uC778\uD588\uC2B5\uB2C8\uB2E4. \uC790\uB3D9 \uD074\uB9AD {clicks}\uD68C \xB7 \uC5F4\uB9B0 \uCE78 {opened}. \uC774\uC81C \uC9C1\uC811 \uD50C\uB808\uC774\uD558\uC138\uC694.{partial}",
+      en: "Auto-start complete: {safe} tiles are proven safe. {clicks} automatic clicks \xB7 {opened} tiles opened. Your turn.{partial}"
+    },
+    "notice.autoClickLimit": {
+      ko: "\uC790\uB3D9 \uD074\uB9AD \uC0C1\uD55C {limit}\uD68C\uC5D0 \uB3C4\uB2EC\uD588\uC2B5\uB2C8\uB2E4. \uD655\uC778\uB41C \uC548\uC804 \uD6C4\uBCF4 {safe}\uAC1C. {completion} \uC790\uB3D9 \uD074\uB9AD {clicks}\uD68C \xB7 \uC5F4\uB9B0 \uCE78 {opened}.",
+      en: "Reached the {limit}-click auto-start limit. {safe} safe candidates confirmed. {completion} {clicks} automatic clicks \xB7 {opened} tiles opened."
+    },
+    "notice.autoFinished": {
+      ko: "\uC790\uB3D9 \uC2DC\uC791\uC774 \uBAA8\uB4E0 \uC548\uC804 \uCE78\uC744 \uC5F4\uC5C8\uC2B5\uB2C8\uB2E4(\uC790\uB3D9 \uD074\uB9AD {clicks}\uD68C). \uC2B9\uB9AC \uAE30\uB85D\uC740 \uB9CC\uB4E4\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.",
+      en: "Auto-start opened every safe tile ({clicks} automatic clicks). No victory record was created."
+    },
+    "notice.autoUnavailable": {
+      ko: "{error} \uD55C \uCE78 \uC774\uC0C1 \uC5F4\uB838\uC73C\uBBC0\uB85C \uD604\uC7AC \uD310\uC744 \uC778\uACC4\uD569\uB2C8\uB2E4. \uC790\uB3D9 \uD074\uB9AD {clicks}\uD68C \xB7 \uC5F4\uB9B0 \uCE78 {opened}.",
+      en: "{error} At least one tile was opened, so this board is handed to you. {clicks} automatic clicks \xB7 {opened} tiles opened."
+    },
+    "hint.classicUnavailable": { ko: "\uD074\uB798\uC2DD \uCCAB \uACF5\uAC1C \uC804\uC5D0\uB294 \uD78C\uD2B8\uB97C \uC0AC\uC6A9\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.", en: "Hints are unavailable before the first classic reveal." },
+    "hint.gameUnavailable": { ko: "\uC9C4\uD589 \uC911\uC778 \uD310\uC5D0\uC11C\uB9CC \uD78C\uD2B8\uB97C \uC0AC\uC6A9\uD560 \uC218 \uC788\uC2B5\uB2C8\uB2E4.", en: "Hints are available only during a game." },
+    "hint.analysisError": { ko: "\uD78C\uD2B8 \uBD84\uC11D \uC911 \uC624\uB958\uAC00 \uBC1C\uC0DD\uD588\uC2B5\uB2C8\uB2E4.", en: "An error occurred while analyzing the hint." },
+    "hint.cancelled": { ko: "\uD78C\uD2B8 \uBD84\uC11D \uC694\uCCAD\uC774 \uCDE8\uC18C\uB418\uC5C8\uC2B5\uB2C8\uB2E4.", en: "The hint analysis request was cancelled." },
+    "hint.inconsistent": { ko: "\uBD84\uC11D \uACB0\uACFC\uAC00 \uACF5\uAC1C \uC22B\uC790\uC640 \uC77C\uCE58\uD558\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4. \uBCF4\uB4DC\uB97C \uBCC0\uACBD\uD558\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4.", en: "The analysis conflicts with the revealed numbers. The board was not changed." },
+    "hint.internalSafety": { ko: "\uD78C\uD2B8 \uACF5\uAC1C\uB97C \uCDE8\uC18C\uD588\uC2B5\uB2C8\uB2E4: \uB0B4\uBD80 \uC548\uC804\uC131 \uAC80\uC0AC\uC5D0 \uC2E4\uD328\uD588\uC2B5\uB2C8\uB2E4. \uBCF4\uB4DC\uB294 \uBCC0\uACBD\uB418\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4.", en: "Hint cancelled: an internal safety check failed. The board was not changed." },
+    "hint.deduced": { ko: "\uCD94\uB860 \uD78C\uD2B8: \uACF5\uAC1C \uC815\uBCF4\uB85C \uC548\uC804\uC744 \uC99D\uBA85\uD55C \uCE78\uC744 \uC5F4\uC5C8\uC2B5\uB2C8\uB2E4. (\uD589 {row}, \uC5F4 {col}{cascade})", en: "Deduced hint: opened a tile proven safe by public information (row {row}, column {col}{cascade})." },
+    "hint.rescue": { ko: "\uAD6C\uC81C \uD78C\uD2B8: \uC774 \uC8FC\uBCC0\uC5D0\uC11C \uD655\uC815 \uC548\uC804 \uCE78\uC744 \uCC3E\uC744 \uC218 \uC5C6\uC5B4 \uC548\uC804 \uCE78\uC744 \uACF5\uAC1C\uD588\uC2B5\uB2C8\uB2E4. (\uD589 {row}, \uC5F4 {col}{cascade})", en: "Rescue hint: no proven-safe tile was available nearby, so a safe tile was opened (row {row}, column {col}{cascade})." },
+    "hint.cascade": { ko: ", \uC5F0\uC1C4 {count}\uCE78", en: ", plus {count} cascade-opened tiles" },
+    "hint.winSuffix": { ko: " \uBAA8\uB4E0 \uC548\uC804 \uCE78\uC744 \uC5F4\uC5C8\uC2B5\uB2C8\uB2E4. \uC2B9\uB9AC!", en: " All safe tiles are open. You win!" },
+    "hint.noEligible": { ko: "\uD78C\uD2B8 \uD6C4\uBCF4\uAC00 \uC5C6\uC2B5\uB2C8\uB2E4. \uC5F4\uB9B0 \uCE78\uC774\uB098 \uAE43\uBC1C\uC5D0 \uC778\uC811\uD55C \uB2EB\uD78C \uCE78\uC774 \uC788\uC5B4\uC57C \uD569\uB2C8\uB2E4.", en: "No hint candidates. A closed tile must be next to an open tile or flag." },
+    "hint.noSafe": { ko: "\uC9C0\uAE08\uC740 \uD78C\uD2B8\uB85C \uC5F4 \uC218 \uC788\uB294 \uCE78\uC744 \uCC3E\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4. \uBCF4\uB4DC\uB294 \uBCC0\uACBD\uB418\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4.", en: "No tile can be opened by a hint right now. The board was not changed." },
+    "hint.incomplete": { ko: "\uD0D0\uC0C9 \uD55C\uB3C4\uC5D0 \uB3C4\uB2EC\uD574 \uC548\uC804\uC744 \uD655\uC815\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4. \uAD6C\uC81C \uD78C\uD2B8\uB294 \uC0AC\uC6A9\uD558\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4.", en: "The search limit was reached before safety could be proved. No rescue hint was used." },
+    "hint.analysisUnavailable": { ko: "\uD78C\uD2B8 \uBD84\uC11D\uC744 \uC644\uB8CC\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4. \uBCF4\uB4DC\uB294 \uBCC0\uACBD\uB418\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4.", en: "Hint analysis could not be completed. The board was not changed." },
+    "hint.analysisUnavailableDetail": { ko: "\uD78C\uD2B8 \uBD84\uC11D\uC744 \uC644\uB8CC\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4: {detail} \uBCF4\uB4DC\uB294 \uBCC0\uACBD\uB418\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4.", en: "Hint analysis could not be completed: {detail}. The board was not changed." },
+    "hint.explainComplete": {
+      ko: "\uD589 {row}, \uC5F4 {col}\uC740(\uB294) \uACF5\uAC1C\uB41C \uBAA8\uB4E0 \uC22B\uC790\uC640 \uC804\uCCB4 \uC9C0\uB8B0 \uC218\uC5D0 \uB9DE\uB294 \uC5B4\uB5A4 \uBC30\uCE58\uC5D0\uC11C\uB3C4 \uC9C0\uB8B0\uAC00 \uB420 \uC218 \uC5C6\uC5C8\uC2B5\uB2C8\uB2E4.",
+      en: "No board that satisfies all revealed numbers and the total mine count can place a mine at row {row}, column {col}."
+    },
+    "hint.explainIncomplete": {
+      ko: "\uD589 {row}, \uC5F4 {col}\uC740(\uB294) \uACF5\uAC1C \uC815\uBCF4\uC758 \uC81C\uC57D \uC804\uD30C\uB9CC\uC73C\uB85C \uC548\uC804\uC774 \uC99D\uBA85\uB418\uC5C8\uC2B5\uB2C8\uB2E4. \uD0D0\uC0C9\uC774 \uBBF8\uC644\uB8CC\uC5EC\uB3C4 \uBBF8\uC644\uB8CC \uACB0\uACFC \uC790\uCCB4\uB97C \uC99D\uAC70\uB85C \uC0AC\uC6A9\uD558\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4.",
+      en: "Public constraints proved row {row}, column {col} safe during propagation. An unfinished search was not itself treated as proof."
+    },
+    "hint.clue": { ko: "\uD589 {row}, \uC5F4 {col}: {count}", en: "row {row}, column {col}: {count}" },
+    "hint.noNearbyClues": {
+      ko: "\uBC14\uB85C \uC778\uC811\uD55C \uACF5\uAC1C \uC22B\uC790\uB294 \uC5C6\uC2B5\uB2C8\uB2E4. \uB2E4\uB978 \uACF5\uAC1C \uC22B\uC790\uB4E4\uACFC \uC804\uCCB4 \uC9C0\uB8B0 \uC218\uAC00 \uD568\uAED8 \uC774 \uACB0\uB860\uC744 \uB4B7\uBC1B\uCE68\uD569\uB2C8\uB2E4.",
+      en: "No revealed number is directly adjacent. Other revealed numbers and the total mine count support this conclusion."
+    },
+    "hint.nearbyClues": {
+      ko: "\uBC14\uB85C \uC778\uC811\uD55C \uACF5\uAC1C \uC22B\uC790(\uC8FC\uBCC0 \uC815\uBCF4): {clues}. \uB2E4\uB978 \uACF5\uAC1C \uC22B\uC790\uC640 \uC804\uCCB4 \uC9C0\uB8B0 \uC218\uB3C4 \uD568\uAED8 \uAC80\uD1A0\uD588\uC2B5\uB2C8\uB2E4.",
+      en: "Adjacent revealed numbers (local context): {clues}. Other revealed numbers and the total mine count were also checked."
+    },
+    "hint.totalMines": { ko: "\uC804\uCCB4 \uC9C0\uB8B0 \uC218: {count}\uAC1C. {context} \uAE43\uBC1C\uC740 \uC815\uB2F5\uC774\uB77C\uACE0 \uAC00\uC815\uD558\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.", en: "Total mines: {count}. {context} Flags are not assumed to be correct." },
+    "hint.classicFirst": { ko: "\uD074\uB798\uC2DD \uBAA8\uB4DC\uC785\uB2C8\uB2E4. \uC544\uBB34 \uB2EB\uD78C \uCE78\uC774\uB098 \uC5F4\uBA74 \uADF8 \uCE78\uC774 \uC548\uC804\uD55C \uBCF4\uB4DC\uAC00 \uC0DD\uC131\uB429\uB2C8\uB2E4. \uCCAB \uACF5\uAC1C \uC804\uC5D0\uB294 \uAE43\uBC1C \uBAA8\uB4DC\uC640 \uD78C\uD2B8\uB97C \uC0AC\uC6A9\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.", en: "Classic mode: reveal any closed tile to generate a board where that tile is safe. Flags and hints are unavailable before the first reveal." },
+    "guidance.preparing": { ko: "\uACE0\uC815\uB41C \uBCF4\uB4DC\uC5D0\uC11C \uC790\uB3D9 \uACF5\uAC1C\uB97C \uC900\uBE44\uD558\uACE0 \uC788\uC2B5\uB2C8\uB2E4.", en: "Preparing automatic reveals on the fixed board." },
+    "guidance.playing": { ko: "\uC9C4\uD589 \uC911\uC785\uB2C8\uB2E4. \uC5F4\uB9B0 \uC22B\uC790\uC640 \uB0A8\uC740 \uC9C0\uB8B0 \uCD94\uC815\uCE58\uB97C \uCC38\uACE0\uD558\uC138\uC694.", en: "Game in progress. Use the revealed numbers and estimated mines remaining." },
+    "guidance.won": { ko: "\uC2B9\uB9AC\uD588\uC2B5\uB2C8\uB2E4. \uC0C8 \uAC8C\uC784\uC744 \uC2DC\uC791\uD558\uAC70\uB098 \uAE30\uB85D\uC744 \uD655\uC778\uD558\uC138\uC694.", en: "You won. Start a new game or view high scores." },
+    "guidance.lost": { ko: "\uC9C0\uB8B0\uB97C \uC5F4\uC5C8\uC2B5\uB2C8\uB2E4. \uC0C8 \uAC8C\uC784\uC744 \uC2DC\uC791\uD558\uC138\uC694.", en: "You hit a mine. Start a new game." },
+    "guidance.cleared": { ko: "\uC790\uB3D9 \uC2DC\uC791\uC774 \uBAA8\uB4E0 \uC548\uC804 \uCE78\uC744 \uC5F4\uC5C8\uC2B5\uB2C8\uB2E4. \uC0C8 \uAC8C\uC784\uC744 \uC2DC\uC791\uD558\uAC70\uB098 \uC790\uB3D9 \uC2DC\uC791\uC744 \uB044\uC138\uC694.", en: "Auto-start opened every safe tile. Start a new game or turn off auto-start." }
+  };
+  function translate(language, id, values = {}) {
+    const template = messages[id][language];
+    return template.replace(
+      /\{(\w+)\}/gu,
+      (placeholder, key) => String(values[key] ?? placeholder)
+    );
+  }
+
   // src/ui/app.ts
   var SOLVER_WORKER_SOURCE = true ? '"use strict";\n(() => {\n  // src/solver/types.ts\n  var SOLVER_VERSION = "csp-v1";\n  var BUDGET_VERSION = "dfs200k-dp2m-v1";\n  var DEFAULT_SOLVER_BUDGET = {\n    maxDfsNodes: 2e5,\n    maxDpIterations: 2e6\n  };\n  var SolverInputError = class extends Error {\n    constructor(message) {\n      super(message);\n      this.name = "SolverInputError";\n    }\n  };\n\n  // src/domain/grid.ts\n  function assertPositiveInteger(value, name) {\n    if (!Number.isInteger(value) || value <= 0) {\n      throw new RangeError(`${name} must be a positive integer`);\n    }\n  }\n  function createGrid(width, height) {\n    assertPositiveInteger(width, "width");\n    assertPositiveInteger(height, "height");\n    const count = width * height;\n    const neighbors = [];\n    for (let row = 0; row < height; row += 1) {\n      for (let col = 0; col < width; col += 1) {\n        const adjacent = [];\n        for (let dr = -1; dr <= 1; dr += 1) {\n          for (let dc = -1; dc <= 1; dc += 1) {\n            if (dr === 0 && dc === 0) continue;\n            const nextRow = row + dr;\n            const nextCol = col + dc;\n            if (nextRow < 0 || nextRow >= height) continue;\n            if (nextCol < 0 || nextCol >= width) continue;\n            adjacent.push(cellIndex(nextRow * width + nextCol));\n          }\n        }\n        neighbors.push(adjacent);\n      }\n    }\n    return { width, height, count, neighbors };\n  }\n  function cellIndex(value) {\n    if (!Number.isInteger(value) || value < 0) {\n      throw new RangeError("cell index must be a non-negative integer");\n    }\n    return value;\n  }\n  function neighborsOf(grid, index) {\n    const adjacent = grid.neighbors[index];\n    if (adjacent === void 0) {\n      throw new RangeError("cell index is outside the grid");\n    }\n    return adjacent;\n  }\n\n  // src/solver/extract.ts\n  function extractProblem(input) {\n    validateShape(input);\n    const cellCount = input.width * input.height;\n    const revealed = new Uint8Array(cellCount);\n    const seen = /* @__PURE__ */ new Set();\n    for (const tile of input.revealedNumbers) {\n      if (seen.has(tile.index)) {\n        throw new SolverInputError("revealed cell indexes must be unique");\n      }\n      seen.add(tile.index);\n      if (!Number.isInteger(tile.adjacent) || tile.adjacent < 0 || tile.adjacent > 8) {\n        throw new SolverInputError("revealed adjacent count must be an integer in 0..8");\n      }\n      revealed[tile.index] = 1;\n    }\n    const closed = [];\n    for (let index = 0; index < cellCount; index += 1) {\n      if (revealed[index] !== 1) closed.push(index);\n    }\n    if (input.totalMines > closed.length) {\n      return { kind: "inconsistent" };\n    }\n    const grid = createGrid(input.width, input.height);\n    const normalized = /* @__PURE__ */ new Map();\n    for (const tile of input.revealedNumbers) {\n      const vars = [];\n      for (const neighbor of neighborsOf(grid, cellIndex(tile.index))) {\n        if (revealed[neighbor] !== 1) vars.push(neighbor);\n      }\n      vars.sort((a, b) => a - b);\n      if (tile.adjacent > vars.length) {\n        return { kind: "inconsistent" };\n      }\n      if (vars.length === 0) {\n        if (tile.adjacent !== 0) return { kind: "inconsistent" };\n        continue;\n      }\n      const key = vars.join(",");\n      const existing = normalized.get(key);\n      if (existing !== void 0) {\n        if (existing.sum !== tile.adjacent) return { kind: "inconsistent" };\n        continue;\n      }\n      normalized.set(key, { vars, sum: tile.adjacent });\n    }\n    const constraints = [...normalized.values()].sort(compareConstraints);\n    return {\n      kind: "ok",\n      problem: {\n        cellCount,\n        totalMines: input.totalMines,\n        closed,\n        constraints\n      }\n    };\n  }\n  function validateShape(input) {\n    if (!Number.isInteger(input.width) || input.width <= 0) {\n      throw new SolverInputError("width must be a positive integer");\n    }\n    if (!Number.isInteger(input.height) || input.height <= 0) {\n      throw new SolverInputError("height must be a positive integer");\n    }\n    const cellCount = input.width * input.height;\n    if (!Number.isInteger(input.totalMines) || input.totalMines < 0 || input.totalMines > cellCount) {\n      throw new SolverInputError("totalMines must be an integer within the board");\n    }\n    if (!Array.isArray(input.revealedNumbers)) {\n      throw new SolverInputError("revealedNumbers must be an array");\n    }\n    for (const tile of input.revealedNumbers) {\n      if (!Number.isInteger(tile.index) || tile.index < 0 || tile.index >= cellCount) {\n        throw new SolverInputError("revealed cell index is outside the board");\n      }\n    }\n  }\n  function compareConstraints(a, b) {\n    const aFirst = a.vars[0] ?? -1;\n    const bFirst = b.vars[0] ?? -1;\n    if (aFirst !== bFirst) return aFirst - bFirst;\n    if (a.vars.length !== b.vars.length) return a.vars.length - b.vars.length;\n    return a.sum - b.sum;\n  }\n\n  // src/solver/solver.ts\n  function solve(input, budget = DEFAULT_SOLVER_BUDGET) {\n    const extracted = extractProblem(input);\n    if (extracted.kind === "inconsistent") {\n      return inconsistentResult(emptyMeter(budget));\n    }\n    return solveProblem(extracted.problem, budget);\n  }\n  function solveProblem(problem, budget = DEFAULT_SOLVER_BUDGET) {\n    const meter = emptyMeter(budget);\n    const normalized = normalizeProblem(problem);\n    if (normalized.kind === "inconsistent") {\n      return inconsistentResult(meter);\n    }\n    const propagation = propagate(normalized.problem);\n    if (propagation.kind === "inconsistent") {\n      return inconsistentResult(meter);\n    }\n    const { problem: reduced, fixedSafe, fixedMines, unknown } = propagation;\n    if (unknown.length === 0) {\n      return completeResult(fixedSafe, fixedMines, meter);\n    }\n    const split = splitComponents(unknown, reduced.constraints);\n    const remainingMines = reduced.totalMines - fixedMines.length;\n    const components = [];\n    for (const component of split.components) {\n      const enumerated = enumerateComponent(component, remainingMines, meter, budget);\n      if (enumerated === null) {\n        return incompleteResult(fixedSafe, fixedMines, meter);\n      }\n      if (enumerated.possibleKs.size === 0) {\n        return inconsistentResult(meter);\n      }\n      components.push(enumerated);\n    }\n    const joined = joinComponents(\n      components,\n      split.outsideVars,\n      remainingMines,\n      meter,\n      budget\n    );\n    if (joined === "aborted") {\n      return incompleteResult(fixedSafe, fixedMines, meter);\n    }\n    if (joined === "inconsistent") {\n      return inconsistentResult(meter);\n    }\n    const safe = new Set(fixedSafe);\n    const mines = new Set(fixedMines);\n    for (const index of joined.safe) safe.add(index);\n    for (const index of joined.mines) mines.add(index);\n    return completeResult([...safe], [...mines], meter);\n  }\n  function normalizeProblem(problem) {\n    if (!Number.isInteger(problem.cellCount) || problem.cellCount <= 0) {\n      throw new SolverInputError("cellCount must be a positive integer");\n    }\n    if (!Number.isInteger(problem.totalMines) || problem.totalMines < 0) {\n      throw new SolverInputError("totalMines must be a non-negative integer");\n    }\n    const closedSet = /* @__PURE__ */ new Set();\n    for (const index of problem.closed) {\n      if (!Number.isInteger(index) || index < 0 || index >= problem.cellCount) {\n        throw new SolverInputError("closed cell index is outside the board");\n      }\n      if (closedSet.has(index)) throw new SolverInputError("closed cells must be unique");\n      closedSet.add(index);\n    }\n    if (problem.totalMines > closedSet.size) return { kind: "inconsistent" };\n    const byKey = /* @__PURE__ */ new Map();\n    for (const constraint of problem.constraints) {\n      if (!Number.isInteger(constraint.sum) || constraint.sum < 0) {\n        throw new SolverInputError("constraint sum must be a non-negative integer");\n      }\n      const unique = /* @__PURE__ */ new Set();\n      for (const variable of constraint.vars) {\n        if (!closedSet.has(variable)) {\n          throw new SolverInputError("constraint references a non-closed cell");\n        }\n        if (unique.has(variable)) throw new SolverInputError("constraint variables must be unique");\n        unique.add(variable);\n      }\n      if (constraint.sum > unique.size) return { kind: "inconsistent" };\n      const vars = [...unique].sort((a, b) => a - b);\n      const key = vars.join(",");\n      const existing = byKey.get(key);\n      if (existing !== void 0) {\n        if (existing.sum !== constraint.sum) return { kind: "inconsistent" };\n        continue;\n      }\n      byKey.set(key, { vars, sum: constraint.sum });\n    }\n    const constraints = [...byKey.values()].sort((a, b) => {\n      const aFirst = a.vars[0] ?? -1;\n      const bFirst = b.vars[0] ?? -1;\n      if (aFirst !== bFirst) return aFirst - bFirst;\n      return a.vars.length - b.vars.length;\n    });\n    const closed = [...closedSet].sort((a, b) => a - b);\n    return {\n      kind: "ok",\n      problem: {\n        cellCount: problem.cellCount,\n        totalMines: problem.totalMines,\n        closed,\n        constraints\n      }\n    };\n  }\n  function propagate(problem) {\n    const state = new Int8Array(problem.cellCount);\n    state.fill(-1);\n    for (const index of problem.closed) state[index] = -1;\n    const assign = (index, value) => {\n      if (state[index] === -1) {\n        state[index] = value;\n        return { kind: "ok" };\n      }\n      return state[index] === value ? { kind: "ok" } : { kind: "inconsistent" };\n    };\n    let changed = true;\n    while (changed) {\n      changed = false;\n      let fixedMines2 = 0;\n      const unknownClosed = [];\n      for (const index of problem.closed) {\n        if (state[index] === 1) fixedMines2 += 1;\n        else if (state[index] === -1) unknownClosed.push(index);\n      }\n      const remainingMines = problem.totalMines - fixedMines2;\n      if (remainingMines < 0 || remainingMines > unknownClosed.length) {\n        return { kind: "inconsistent" };\n      }\n      if (unknownClosed.length > 0 && remainingMines === 0) {\n        for (const index of unknownClosed) {\n          if (state[index] === -1) {\n            state[index] = 0;\n            changed = true;\n          }\n        }\n      } else if (unknownClosed.length > 0 && remainingMines === unknownClosed.length) {\n        for (const index of unknownClosed) {\n          if (state[index] === -1) {\n            state[index] = 1;\n            changed = true;\n          }\n        }\n      }\n      for (const constraint of problem.constraints) {\n        let fixedOnes = 0;\n        const unknownVars = [];\n        for (const variable of constraint.vars) {\n          if (state[variable] === 1) fixedOnes += 1;\n          else if (state[variable] === -1) unknownVars.push(variable);\n        }\n        const target = constraint.sum - fixedOnes;\n        if (target < 0 || target > unknownVars.length) {\n          return { kind: "inconsistent" };\n        }\n        if (unknownVars.length === 0) continue;\n        if (target === 0) {\n          for (const variable of unknownVars) {\n            if (state[variable] === 0) continue;\n            const result = assign(variable, 0);\n            if (result.kind === "inconsistent") return result;\n            changed = true;\n          }\n        } else if (target === unknownVars.length) {\n          for (const variable of unknownVars) {\n            if (state[variable] === 1) continue;\n            const result = assign(variable, 1);\n            if (result.kind === "inconsistent") return result;\n            changed = true;\n          }\n        }\n      }\n    }\n    const reducedByKey = /* @__PURE__ */ new Map();\n    for (const constraint of problem.constraints) {\n      const unknownVars = [];\n      let fixedOnes = 0;\n      for (const variable of constraint.vars) {\n        if (state[variable] === 1) fixedOnes += 1;\n        else if (state[variable] === -1) unknownVars.push(variable);\n      }\n      const target = constraint.sum - fixedOnes;\n      if (target < 0 || target > unknownVars.length) return { kind: "inconsistent" };\n      if (unknownVars.length === 0) {\n        if (target !== 0) return { kind: "inconsistent" };\n        continue;\n      }\n      const key = unknownVars.join(",");\n      const existing = reducedByKey.get(key);\n      if (existing !== void 0) {\n        if (existing.sum !== target) return { kind: "inconsistent" };\n        continue;\n      }\n      reducedByKey.set(key, { vars: unknownVars, sum: target });\n    }\n    const fixedSafe = [];\n    const fixedMines = [];\n    const unknown = [];\n    for (const index of problem.closed) {\n      if (state[index] === 0) fixedSafe.push(index);\n      else if (state[index] === 1) fixedMines.push(index);\n      else unknown.push(index);\n    }\n    return {\n      kind: "ok",\n      problem: {\n        cellCount: problem.cellCount,\n        totalMines: problem.totalMines,\n        closed: problem.closed,\n        constraints: [...reducedByKey.values()]\n      },\n      state,\n      fixedSafe,\n      fixedMines,\n      unknown\n    };\n  }\n  function splitComponents(unknown, constraints) {\n    const varConstraints = /* @__PURE__ */ new Map();\n    for (let constraintIndex = 0; constraintIndex < constraints.length; constraintIndex += 1) {\n      const constraint = constraints[constraintIndex];\n      if (constraint === void 0) continue;\n      for (const variable of constraint.vars) {\n        const existing = varConstraints.get(variable);\n        if (existing === void 0) varConstraints.set(variable, [constraintIndex]);\n        else existing.push(constraintIndex);\n      }\n    }\n    const visited = /* @__PURE__ */ new Set();\n    const components = [];\n    const outsideVars = [];\n    for (const variable of unknown) {\n      if (!varConstraints.has(variable)) {\n        outsideVars.push(variable);\n        continue;\n      }\n      if (visited.has(variable)) continue;\n      const componentVars = [];\n      const constraintIds = /* @__PURE__ */ new Set();\n      const stack = [variable];\n      visited.add(variable);\n      while (stack.length > 0) {\n        const current = stack.pop();\n        if (current === void 0) continue;\n        componentVars.push(current);\n        const ids = varConstraints.get(current);\n        if (ids === void 0) continue;\n        for (const id of ids) {\n          constraintIds.add(id);\n          const constraint = constraints[id];\n          if (constraint === void 0) continue;\n          for (const next of constraint.vars) {\n            if (!visited.has(next)) {\n              visited.add(next);\n              stack.push(next);\n            }\n          }\n        }\n      }\n      componentVars.sort((a, b) => a - b);\n      const componentConstraints = [...constraintIds].sort((a, b) => a - b).map((id) => constraints[id]).filter((constraint) => constraint !== void 0);\n      components.push({ vars: componentVars, constraints: componentConstraints });\n    }\n    return { components, outsideVars };\n  }\n  function emptyMeter(budget) {\n    if (!Number.isInteger(budget.maxDfsNodes) || budget.maxDfsNodes < 0) {\n      throw new SolverInputError("maxDfsNodes must be a non-negative integer");\n    }\n    if (!Number.isInteger(budget.maxDpIterations) || budget.maxDpIterations < 0) {\n      throw new SolverInputError("maxDpIterations must be a non-negative integer");\n    }\n    return {\n      dfsNodes: 0,\n      dpIterations: 0,\n      maxDfsNodes: budget.maxDfsNodes,\n      maxDpIterations: budget.maxDpIterations,\n      aborted: false\n    };\n  }\n  function spendDfs(meter, budget) {\n    meter.dfsNodes += 1;\n    if (meter.dfsNodes > budget.maxDfsNodes) {\n      meter.aborted = true;\n      return false;\n    }\n    return true;\n  }\n  function spendDp(meter, budget) {\n    meter.dpIterations += 1;\n    if (meter.dpIterations > budget.maxDpIterations) {\n      meter.aborted = true;\n      return false;\n    }\n    return true;\n  }\n  function enumerateComponent(component, remainingMines, meter, budget) {\n    const vars = component.vars;\n    const varToLocal = /* @__PURE__ */ new Map();\n    for (let index = 0; index < vars.length; index += 1) {\n      const variable = vars[index];\n      if (variable !== void 0) varToLocal.set(variable, index);\n    }\n    const constraintVars = [];\n    const constraintSums = [];\n    const varConstraintIds = Array.from({ length: vars.length }, () => []);\n    for (const constraint of component.constraints) {\n      const locals = [];\n      for (const variable of constraint.vars) {\n        const local = varToLocal.get(variable);\n        if (local === void 0) continue;\n        locals.push(local);\n      }\n      locals.sort((a, b) => a - b);\n      const constraintIndex = constraintVars.length;\n      constraintVars.push(locals);\n      constraintSums.push(constraint.sum);\n      for (const local of locals) {\n        const list = varConstraintIds[local];\n        if (list !== void 0) list.push(constraintIndex);\n      }\n    }\n    const values = new Int8Array(vars.length);\n    values.fill(-1);\n    const assignedMines = new Uint32Array(constraintVars.length);\n    const unassigned = new Uint32Array(constraintVars.length);\n    for (let index = 0; index < constraintVars.length; index += 1) {\n      unassigned[index] = constraintVars[index]?.length ?? 0;\n    }\n    const possibleKs = /* @__PURE__ */ new Set();\n    const supports = vars.map(() => ({ zero: /* @__PURE__ */ new Set(), one: /* @__PURE__ */ new Set() }));\n    const visit = (index, currentMines) => {\n      if (meter.aborted) return;\n      if (!spendDfs(meter, budget)) return;\n      if (index === vars.length) {\n        possibleKs.add(currentMines);\n        for (let variable = 0; variable < vars.length; variable += 1) {\n          const support = supports[variable];\n          if (support === void 0) continue;\n          if (values[variable] === 1) support.one.add(currentMines);\n          else support.zero.add(currentMines);\n        }\n        return;\n      }\n      const constraintIds = varConstraintIds[index] ?? [];\n      for (const candidate of [0, 1]) {\n        if (meter.aborted) return;\n        if (candidate === 1 && currentMines + 1 > remainingMines) continue;\n        let valid = true;\n        for (const constraintId of constraintIds) {\n          const target = constraintSums[constraintId] ?? 0;\n          const nextAssigned = (assignedMines[constraintId] ?? 0) + (candidate === 1 ? 1 : 0);\n          const nextUnassigned = (unassigned[constraintId] ?? 0) - 1;\n          if (nextAssigned > target || nextAssigned + nextUnassigned < target) {\n            valid = false;\n          }\n        }\n        if (valid) {\n          values[index] = candidate;\n          for (const constraintId of constraintIds) {\n            unassigned[constraintId] = (unassigned[constraintId] ?? 0) - 1;\n            if (candidate === 1) {\n              assignedMines[constraintId] = (assignedMines[constraintId] ?? 0) + 1;\n            }\n          }\n          visit(index + 1, currentMines + (candidate === 1 ? 1 : 0));\n          for (const constraintId of constraintIds) {\n            unassigned[constraintId] = (unassigned[constraintId] ?? 0) + 1;\n            if (candidate === 1) {\n              assignedMines[constraintId] = (assignedMines[constraintId] ?? 0) - 1;\n            }\n          }\n          values[index] = -1;\n        }\n        if (meter.aborted) return;\n      }\n    };\n    visit(0, 0);\n    if (meter.aborted) return null;\n    return { vars, possibleKs, supports };\n  }\n  function joinComponents(components, outsideVars, remainingMines, meter, budget) {\n    const outsideCount = outsideVars.length;\n    if (components.length === 0) {\n      if (remainingMines > outsideCount) return "inconsistent";\n      if (remainingMines === 0) return { safe: outsideVars, mines: [] };\n      if (remainingMines === outsideCount) return { safe: [], mines: outsideVars };\n      return { safe: [], mines: [] };\n    }\n    const prefix = [/* @__PURE__ */ new Set([0])];\n    for (const component of components) {\n      const previous = prefix[prefix.length - 1];\n      if (previous === void 0) return "inconsistent";\n      const next = /* @__PURE__ */ new Set();\n      for (const base of previous) {\n        for (const componentMines of component.possibleKs) {\n          if (!spendDp(meter, budget)) return "aborted";\n          const total = base + componentMines;\n          if (total <= remainingMines) next.add(total);\n        }\n      }\n      if (next.size === 0) return "inconsistent";\n      prefix.push(next);\n    }\n    const suffix = Array.from({ length: components.length + 1 }, () => /* @__PURE__ */ new Set());\n    const lastSuffix = suffix[components.length];\n    if (lastSuffix === void 0) return "inconsistent";\n    lastSuffix.add(0);\n    for (let index = components.length - 1; index >= 0; index -= 1) {\n      const component = components[index];\n      const rest = suffix[index + 1];\n      const next = suffix[index];\n      if (component === void 0 || rest === void 0 || next === void 0) {\n        return "inconsistent";\n      }\n      for (const componentMines of component.possibleKs) {\n        for (const restMines of rest) {\n          if (!spendDp(meter, budget)) return "aborted";\n          const total = componentMines + restMines;\n          if (total <= remainingMines) next.add(total);\n        }\n      }\n      if (next.size === 0) return "inconsistent";\n    }\n    const totalSums = prefix[components.length];\n    if (totalSums === void 0) return "inconsistent";\n    const outsideValues = /* @__PURE__ */ new Set();\n    for (const sum of totalSums) {\n      const outside = remainingMines - sum;\n      if (outside >= 0 && outside <= outsideCount) outsideValues.add(outside);\n    }\n    if (outsideValues.size === 0) return "inconsistent";\n    const safe = [];\n    const mines = [];\n    for (let componentIndex = 0; componentIndex < components.length; componentIndex += 1) {\n      const component = components[componentIndex];\n      const left = prefix[componentIndex];\n      const right = suffix[componentIndex + 1];\n      if (component === void 0 || left === void 0 || right === void 0) {\n        return "inconsistent";\n      }\n      const feasibleKs = /* @__PURE__ */ new Set();\n      for (const componentMines of component.possibleKs) {\n        let feasible = false;\n        for (const leftMines of left) {\n          for (const rightMines of right) {\n            if (!spendDp(meter, budget)) return "aborted";\n            const outside = remainingMines - componentMines - leftMines - rightMines;\n            if (outside >= 0 && outside <= outsideCount) {\n              feasible = true;\n              break;\n            }\n          }\n          if (feasible) break;\n        }\n        if (feasible) feasibleKs.add(componentMines);\n      }\n      if (feasibleKs.size === 0) return "inconsistent";\n      for (let variableIndex = 0; variableIndex < component.vars.length; variableIndex += 1) {\n        const variable = component.vars[variableIndex];\n        const support = component.supports[variableIndex];\n        if (variable === void 0 || support === void 0) return "inconsistent";\n        let canBeMine = false;\n        let canBeSafe = false;\n        for (const k of feasibleKs) {\n          if (support.one.has(k)) canBeMine = true;\n          if (support.zero.has(k)) canBeSafe = true;\n          if (canBeMine && canBeSafe) break;\n        }\n        if (!canBeMine && !canBeSafe) return "inconsistent";\n        if (!canBeMine) safe.push(variable);\n        else if (!canBeSafe) mines.push(variable);\n      }\n    }\n    if (outsideCount > 0 && outsideValues.size === 1) {\n      const outside = outsideValues.values().next().value;\n      if (outside === 0) safe.push(...outsideVars);\n      else if (outside === outsideCount) mines.push(...outsideVars);\n    }\n    return { safe, mines };\n  }\n  function completeResult(safe, mines, meter) {\n    return {\n      outcome: "complete",\n      safe: [...safe].sort((a, b) => a - b),\n      mines: [...mines].sort((a, b) => a - b),\n      diagnostics: diagnostics(meter)\n    };\n  }\n  function incompleteResult(safe, mines, meter) {\n    return {\n      outcome: "incomplete",\n      safe: [...safe].sort((a, b) => a - b),\n      mines: [...mines].sort((a, b) => a - b),\n      diagnostics: diagnostics(meter)\n    };\n  }\n  function inconsistentResult(meter) {\n    return {\n      outcome: "inconsistent",\n      safe: [],\n      mines: [],\n      diagnostics: diagnostics(meter)\n    };\n  }\n  function diagnostics(meter) {\n    return {\n      solverVersion: SOLVER_VERSION,\n      budgetVersion: BUDGET_VERSION,\n      dfsNodes: meter.dfsNodes,\n      dpIterations: meter.dpIterations,\n      maxDfsNodes: meter.maxDfsNodes,\n      maxDpIterations: meter.maxDpIterations\n    };\n  }\n\n  // src/adapters/workerProtocol.ts\n  var WORKER_PROTOCOL_VERSION = 1;\n  function parseWorkerRequest(value) {\n    if (!isRecord(value)) return null;\n    if (value.type !== "solve" || value.protocolVersion !== WORKER_PROTOCOL_VERSION) return null;\n    const gameId = stringField(value, "gameId");\n    const requestId = stringField(value, "requestId");\n    if (gameId === null || requestId === null) return null;\n    const boardRevision = nonNegativeInteger(value, "boardRevision");\n    if (boardRevision === null) return null;\n    const input = parseSolverInput(value.input);\n    if (input === null) return null;\n    return {\n      type: "solve",\n      protocolVersion: WORKER_PROTOCOL_VERSION,\n      gameId,\n      boardRevision,\n      requestId,\n      input\n    };\n  }\n  function parseSolverInput(value) {\n    if (!isRecord(value)) return null;\n    const width = positiveInteger(value, "width");\n    const height = positiveInteger(value, "height");\n    const totalMines = nonNegativeInteger(value, "totalMines");\n    if (width === null || height === null || totalMines === null) return null;\n    if (totalMines > width * height) return null;\n    if (!Array.isArray(value.revealedNumbers)) return null;\n    if (value.revealedNumbers.length > width * height) return null;\n    const revealedNumbers = [];\n    for (const item of value.revealedNumbers) {\n      if (!isRecord(item)) return null;\n      const index = nonNegativeInteger(item, "index");\n      const adjacent = nonNegativeInteger(item, "adjacent");\n      if (index === null || adjacent === null || index >= width * height || adjacent > 8) {\n        return null;\n      }\n      revealedNumbers.push({ index, adjacent });\n    }\n    return { width, height, totalMines, revealedNumbers };\n  }\n  function isRecord(value) {\n    return typeof value === "object" && value !== null && !Array.isArray(value);\n  }\n  function stringField(record, key) {\n    const value = record[key];\n    return typeof value === "string" && value.length > 0 ? value : null;\n  }\n  function positiveInteger(record, key) {\n    const value = record[key];\n    return typeof value === "number" && Number.isInteger(value) && value > 0 ? value : null;\n  }\n  function nonNegativeInteger(record, key) {\n    const value = record[key];\n    return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : null;\n  }\n\n  // src/adapters/solverWorker.ts\n  var scope = globalThis;\n  scope.onmessage = (event) => {\n    const request = parseWorkerRequest(event.data);\n    if (request === null) return;\n    try {\n      const result = solve(request.input, DEFAULT_SOLVER_BUDGET);\n      const response = {\n        type: "solveResult",\n        protocolVersion: WORKER_PROTOCOL_VERSION,\n        gameId: request.gameId,\n        boardRevision: request.boardRevision,\n        requestId: request.requestId,\n        result\n      };\n      scope.postMessage(response);\n    } catch (error) {\n      const response = {\n        type: "solveError",\n        protocolVersion: WORKER_PROTOCOL_VERSION,\n        gameId: request.gameId,\n        boardRevision: request.boardRevision,\n        requestId: request.requestId,\n        message: error instanceof Error ? error.message : "solver failed"\n      };\n      scope.postMessage(response);\n    }\n  };\n})();\n' : "";
   var MAX_CELL_SIZE = 30;
   var MIN_CELL_SIZE = 24;
   var MinesweeperApp = class {
+    language = "ko";
     settings = { ...DEFAULT_SETTINGS };
     game;
     focusedIndex = 0;
@@ -1880,7 +2227,11 @@ button {
     autoRequest = null;
     autoStartPending = false;
     autoStartClicks = 0;
+    tileSound = new TileSound();
+    soundEnabled = true;
     hintedIndex = null;
+    hintRelatedIndices = /* @__PURE__ */ new Set();
+    hintExplanation = null;
     requestSequence = 0;
     solver = createSolverClient(SOLVER_WORKER_SOURCE);
     root;
@@ -1907,6 +2258,11 @@ button {
     highScoreStorageAvailable = true;
     boardResizeObserver;
     hintButton;
+    soundButton;
+    languageSelect;
+    hintExplanationPanel;
+    hintExplanationSummary;
+    hintExplanationClues;
     flagButton;
     pauseButton;
     pauseOverlay;
@@ -1916,6 +2272,7 @@ button {
     cellButtons = [];
     constructor(root2) {
       this.root = root2;
+      this.language = loadLanguagePreference();
       this.root.innerHTML = LAYOUT;
       this.board = mustQuery(this.root, "#board");
       this.boardScroll = mustQuery(this.root, "#board-scroll");
@@ -1941,6 +2298,11 @@ button {
       this.resultTitle = mustQuery(this.root, "#result-title");
       this.resultStats = mustQuery(this.root, "#result-stats");
       this.hintButton = mustQuery(this.root, "#hint-button");
+      this.soundButton = mustQuery(this.root, "#sound-button");
+      this.languageSelect = mustQuery(this.root, "#language-select");
+      this.hintExplanationPanel = mustQuery(this.root, "#hint-explanation");
+      this.hintExplanationSummary = mustQuery(this.root, "#hint-explanation-summary");
+      this.hintExplanationClues = mustQuery(this.root, "#hint-explanation-clues");
       this.flagButton = mustQuery(this.root, "#flag-button");
       this.pauseButton = mustQuery(this.root, "#pause-button");
       this.pauseOverlay = mustQuery(this.root, "#board-pause");
@@ -1950,14 +2312,40 @@ button {
       this.syncSettingsForm();
       this.game = this.makeGame(this.defaultConfig());
       this.bindControls();
+      this.applyStaticTranslations();
       this.buildBoard();
       this.boardResizeObserver.observe(this.boardScroll);
       this.render();
       this.bindLifecycle();
       this.beginAutoStart();
     }
+    t(id, values = {}) {
+      return translate(this.language, id, values);
+    }
+    applyStaticTranslations() {
+      this.languageSelect.value = this.language;
+      document.documentElement.lang = this.language;
+      document.title = this.t("page.title");
+      for (const element of this.root.querySelectorAll("[data-i18n]")) {
+        const id = element.dataset.i18n;
+        if (id !== void 0) element.textContent = this.t(id);
+      }
+      for (const element of this.root.querySelectorAll("[data-i18n-aria-label]")) {
+        const id = element.dataset.i18nAriaLabel;
+        if (id !== void 0) element.setAttribute("aria-label", this.t(id));
+      }
+    }
+    setLanguage(language) {
+      if (this.language === language) return;
+      this.language = language;
+      this.notice = null;
+      saveLanguagePreference(language);
+      this.applyStaticTranslations();
+      this.render();
+      if (this.highScoreDialog.open) this.renderHighScores();
+    }
     defaultConfig() {
-      const validation = validateSettings(this.settings);
+      const validation = validateSettings(this.settings, this.language);
       if (!validation.ok) {
         throw new Error(`invalid default settings: ${validation.message}`);
       }
@@ -1995,12 +2383,16 @@ button {
       });
       this.highScoreConfigSelect.addEventListener("change", () => this.renderHighScores());
       this.highScoreSortSelect.addEventListener("change", () => this.renderHighScores());
+      this.languageSelect.addEventListener("change", () => {
+        const value = this.languageSelect.value;
+        if (value === "ko" || value === "en") this.setLanguage(value);
+      });
       this.pauseButton.addEventListener("click", () => this.togglePause());
       this.flagButton.addEventListener("click", () => {
         if (this.game.status.kind !== "playing") return;
         this.setFlagMode(!this.flagMode);
         this.setNotice(
-          this.flagMode ? "\uD130\uCE58/\uD074\uB9AD\uC774 \uAE43\uBC1C\uC744 \uD1A0\uAE00\uD569\uB2C8\uB2E4." : "\uD130\uCE58/\uD074\uB9AD\uC774 \uCE78\uC744 \uC5FD\uB2C8\uB2E4.",
+          this.t(this.flagMode ? "notice.touchFlag" : "notice.touchReveal"),
           "neutral"
         );
       });
@@ -2008,13 +2400,13 @@ button {
         const target = event.target;
         if (!(target instanceof HTMLSelectElement)) return;
         this.syncCustomVisibility(target.value);
-        this.setNotice("\uC124\uC815 \uBCC0\uACBD\uC740 \uB2E4\uC74C \uD310\uBD80\uD130 \uC801\uC6A9\uB429\uB2C8\uB2E4.", "neutral");
+        this.setNotice(this.t("notice.settingsNextGame"), "neutral");
       });
       for (const input of this.root.querySelectorAll(
         "#custom-width, #custom-height, #custom-mines, #auto-start-enabled, #target-safe-count, #click-limit"
       )) {
         input.addEventListener("change", () => {
-          this.setNotice("\uC124\uC815 \uBCC0\uACBD\uC740 \uB2E4\uC74C \uD310\uBD80\uD130 \uC801\uC6A9\uB429\uB2C8\uB2E4.", "neutral");
+          this.setNotice(this.t("notice.settingsNextGame"), "neutral");
         });
       }
       this.board.addEventListener("click", (event) => {
@@ -2043,6 +2435,18 @@ button {
       this.hintButton.addEventListener("click", () => {
         void this.handleHint();
       });
+      this.soundButton.addEventListener("click", () => {
+        this.soundEnabled = !this.soundEnabled;
+        this.tileSound.setEnabled(this.soundEnabled);
+        this.soundButton.textContent = this.t(this.soundEnabled ? "button.soundOn" : "button.soundOff");
+        this.soundButton.setAttribute("aria-pressed", String(this.soundEnabled));
+      });
+      mustQuery(this.root, "#hint-explanation-close").addEventListener("click", () => {
+        this.hintExplanation = null;
+        this.hintRelatedIndices = /* @__PURE__ */ new Set();
+        this.updateBoard();
+        this.renderHintExplanation();
+      });
     }
     startNewGameFromControls() {
       const difficulty = mustQuery(this.root, "#difficulty").value;
@@ -2056,7 +2460,7 @@ button {
         targetSafeCount: readInteger(this.root, "#target-safe-count"),
         clickLimit: readInteger(this.root, "#click-limit")
       };
-      const validation = validateSettings(candidate);
+      const validation = validateSettings(candidate, this.language);
       if (!validation.ok) {
         this.setNotice(validation.message, "error");
         return;
@@ -2070,6 +2474,8 @@ button {
       this.notice = null;
       this.autoStartClicks = 0;
       this.hintedIndex = null;
+      this.hintRelatedIndices = /* @__PURE__ */ new Set();
+      this.hintExplanation = null;
       this.setFlagMode(false);
       this.buildBoard();
       this.render();
@@ -2146,47 +2552,48 @@ button {
         const reviewKind = review.get(cell.index);
         let className = "cell";
         let text = "";
-        let label = `\uD589 ${row}, \uC5F4 ${col}`;
+        let label = this.t("cell.rowCol", { row, col });
         if (reviewKind === "correctFlag") {
           className += " flagged mine-correct";
           text = "\u2691";
-          label += ", \uC9C0\uB8B0\uB85C \uB9DE\uAC8C \uD45C\uC2DC\uD55C \uCE78";
+          label += this.t("cell.correctFlag");
         } else if (reviewKind === "exploded") {
           className += " open mine exploded";
           text = "\u2739";
-          label += ", \uC2E4\uD328\uD55C \uC9C0\uB8B0, \uD3ED\uBC1C\uD568";
+          label += this.t("cell.exploded");
         } else if (reviewKind === "undiscovered") {
           className += " open mine undiscovered";
           text = "\u2739";
-          label += ", \uBBF8\uBC1C\uACAC \uC9C0\uB8B0";
+          label += this.t("cell.undiscovered");
         } else if (reviewKind === "wrongFlag") {
           className += " flagged wrong-flag";
           text = "\u2691";
-          label += ", \uC798\uBABB \uD45C\uC2DC\uD55C \uAE43\uBC1C";
+          label += this.t("cell.wrongFlag");
         } else if (cell.state === "open") {
           className += " open";
           const adjacent = cell.adjacent ?? 0;
           if (adjacent > 0) {
             className += ` n${adjacent}`;
             text = String(adjacent);
-            label += `, \uC5F4\uB9BC, ${adjacent} \uC778\uC811 \uC9C0\uB8B0`;
+            label += this.t("cell.openNumber", { count: adjacent });
           } else {
             text = "";
-            label += ", \uC5F4\uB9BC, \uBE48 \uCE78";
+            label += this.t("cell.openEmpty");
           }
         } else if (cell.state === "flagged") {
           className += " flagged";
           text = "\u2691";
-          label += ", \uAE43\uBC1C";
+          label += this.t("cell.flag");
           if (this.game.status.kind === "awaitingFirstReveal") {
-            label += " (\uCCAB \uACF5\uAC1C \uC804\uC5D0\uB294 \uC0AC\uC6A9\uD560 \uC218 \uC5C6\uC74C)";
+            label += this.t("cell.noFlagYet");
           }
         } else {
           className += " closed";
           text = "";
-          label += ", \uB2EB\uD78C \uCE78";
+          label += this.t("cell.closed");
         }
         if (this.hintedIndex === cell.index) className += " hinted";
+        if (this.hintRelatedIndices.has(cell.index)) className += " hint-related";
         button.className = className;
         button.textContent = text;
         button.setAttribute("aria-label", label);
@@ -2202,11 +2609,11 @@ button {
       if (this.game.status.kind !== "playing") return;
       if (isPaused(this.game)) {
         this.game = resumeGame(this.game, monotonicNow());
-        this.setNotice("\uC77C\uC2DC\uC815\uC9C0\uB97C \uD574\uC81C\uD588\uC2B5\uB2C8\uB2E4. \uD0C0\uC774\uBA38\uC640 \uD310\uC774 \uC774\uC5B4\uC9D1\uB2C8\uB2E4.", "neutral");
+        this.setNotice(this.t("notice.pausedResume"), "neutral");
       } else {
         this.cancelHintRequest();
         this.game = pauseGame(this.game, monotonicNow());
-        this.setNotice("\uC77C\uC2DC\uC815\uC9C0\uD588\uC2B5\uB2C8\uB2E4. \uBCF4\uB4DC\uB294 \uC644\uC804\uD788 \uAC00\uB824\uC9C0\uACE0 \uD0C0\uC774\uBA38\uB3C4 \uBA48\uCDA5\uB2C8\uB2E4.", "neutral");
+        this.setNotice(this.t("notice.paused"), "neutral");
       }
       this.syncTimer();
       this.updateBoard();
@@ -2214,18 +2621,18 @@ button {
     }
     handlePrimary(index) {
       if (isPaused(this.game)) {
-        this.setNotice("\uC77C\uC2DC\uC815\uC9C0 \uC911\uC5D0\uB294 \uBCF4\uB4DC\uB97C \uC870\uC791\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.", "warning");
+        this.setNotice(this.t("notice.pausedInput"), "warning");
         return;
       }
       if (this.game.status.kind === "preparingAutoStart") {
-        this.setNotice("\uC790\uB3D9 \uC2DC\uC791\uC744 \uC900\uBE44\uD558\uB294 \uC911\uC785\uB2C8\uB2E4. \uC7A0\uC2DC \uAE30\uB2E4\uB824 \uC8FC\uC138\uC694.", "neutral");
+        this.setNotice(this.t("notice.autoPreparing"), "neutral");
         return;
       }
       if (isFinished(this.game)) return;
       if (this.game.status.kind === "awaitingFirstReveal") {
         const before2 = this.game;
         const next2 = revealTile(before2, this.coordFromIndex(index), monotonicNow());
-        this.commitBoardInput(before2, next2, "\uCCAB \uACF5\uAC1C\uB294 \uC9C0\uC815\uB41C \uCE78\uC5D0\uC11C\uB9CC \uAC00\uB2A5\uD569\uB2C8\uB2E4.");
+        this.commitBoardInput(before2, next2, this.t("notice.firstRevealOnly"));
         return;
       }
       const before = this.game;
@@ -2234,39 +2641,42 @@ button {
       this.commitBoardInput(
         before,
         next,
-        this.flagMode ? "\uC5F4\uB9B0 \uCE78\uC5D0\uB294 \uAE43\uBC1C\uC744 \uB193\uC744 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4." : "\uC5F4\uB9B0 \uCE78\uC774\uAC70\uB098 \uAE43\uBC1C\uC774\uB77C \uC774 \uC785\uB825\uC740 \uB0AD\uBE44\uB85C \uAE30\uB85D\uB429\uB2C8\uB2E4."
+        this.flagMode ? this.t("notice.openFlag") : this.t("notice.wastedInput")
       );
     }
     handleFlag(index) {
       if (isPaused(this.game)) {
-        this.setNotice("\uC77C\uC2DC\uC815\uC9C0 \uC911\uC5D0\uB294 \uBCF4\uB4DC\uB97C \uC870\uC791\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.", "warning");
+        this.setNotice(this.t("notice.pausedInput"), "warning");
         return;
       }
       if (this.game.status.kind === "preparingAutoStart") {
-        this.setNotice("\uC790\uB3D9 \uC2DC\uC791\uC744 \uC900\uBE44\uD558\uB294 \uC911\uC785\uB2C8\uB2E4. \uC7A0\uC2DC \uAE30\uB2E4\uB824 \uC8FC\uC138\uC694.", "neutral");
+        this.setNotice(this.t("notice.autoPreparing"), "neutral");
         return;
       }
       if (isFinished(this.game)) return;
       if (this.game.status.kind !== "playing") {
-        this.setNotice("\uD074\uB798\uC2DD \uCCAB \uACF5\uAC1C \uC804\uC5D0\uB294 \uAE43\uBC1C\uC744 \uC0AC\uC6A9\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.", "warning");
+        this.setNotice(this.t("notice.classicNoFlag"), "warning");
         return;
       }
       const before = this.game;
       const next = toggleFlag(before, this.coordFromIndex(index), monotonicNow());
-      this.commitBoardInput(before, next, "\uC5F4\uB9B0 \uCE78\uC5D0\uB294 \uAE43\uBC1C\uC744 \uB193\uC744 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.");
+      this.commitBoardInput(before, next, this.t("notice.openFlag"));
     }
     commitBoardInput(before, next, wasteMessage) {
       const changed = next.revision !== before.revision || next.status.kind !== before.status.kind;
       const cancelledHint = changed && this.hintRequest !== null;
       if (changed) {
+        this.tileSound.play();
         this.cancelHintRequest();
         this.hintedIndex = null;
+        this.hintRelatedIndices = /* @__PURE__ */ new Set();
+        this.hintExplanation = null;
       }
       this.applyGame(next);
       if (!changed) {
         this.setNotice(wasteMessage, "warning");
       } else if (cancelledHint && this.game.status.kind === "playing") {
-        this.setNotice("\uBCF4\uB4DC \uC785\uB825\uC73C\uB85C \uC9C4\uD589 \uC911\uC778 \uD78C\uD2B8 \uC694\uCCAD\uC744 \uCDE8\uC18C\uD588\uC2B5\uB2C8\uB2E4.", "neutral");
+        this.setNotice(this.t("notice.hintCancelled"), "neutral");
       }
     }
     applyGame(next) {
@@ -2279,11 +2689,11 @@ button {
       this.renderInfo();
       if (previousStatus !== next.status.kind) {
         if (next.status.kind === "won") {
-          this.setNotice("\uBAA8\uB4E0 \uC548\uC804 \uCE78\uC744 \uC5F4\uC5C8\uC2B5\uB2C8\uB2E4. \uC2B9\uB9AC!", "success");
+          this.setNotice(this.t("notice.win"), "success");
         } else if (next.status.kind === "lost") {
-          this.setNotice("\uC9C0\uB8B0\uB97C \uC5F4\uC5C8\uC2B5\uB2C8\uB2E4. \uD328\uBC30.", "error");
+          this.setNotice(this.t("notice.loss"), "error");
         } else if (next.status.kind === "autoCleared") {
-          this.setNotice("\uC790\uB3D9 \uC2DC\uC791\uC774 \uBAA8\uB4E0 \uC548\uC804 \uCE78\uC744 \uC5F4\uC5C8\uC2B5\uB2C8\uB2E4. \uAE30\uB85D\uB418\uC9C0 \uC54A\uB294 \uD310\uC785\uB2C8\uB2E4.", "warning");
+          this.setNotice(this.t("notice.statusAutoCleared"), "warning");
         }
       }
     }
@@ -2350,33 +2760,35 @@ button {
     }
     renderInfo() {
       const config = this.game.config;
-      this.gameMeta.textContent = describeConfig(config);
+      this.gameMeta.textContent = describeConfig(config, this.language);
       this.timerValue.textContent = formatElapsed(elapsedMs(this.game, monotonicNow()));
       const flagCount = this.game.flags.reduce((total, value) => total + value, 0);
       this.remainingValue.textContent = String(config.mines - flagCount);
       const threeBV = this.game.truth === null ? null : totalThreeBV(this.game.truth);
       this.threeBVValue.textContent = threeBV === null ? "\u2014" : String(threeBV);
-      this.threeBVValue.title = threeBV === null ? "\uD074\uB798\uC2DD \uBCF4\uB4DC\uB294 \uCCAB \uACF5\uAC1C \uB4A4\uC5D0 3BV\uAC00 \uC815\uD574\uC9D1\uB2C8\uB2E4." : "\uBC30\uCE58\uB97C \uC544\uB294 \uC0C1\uD0DC\uC5D0\uC11C \uD544\uC694\uD55C \uCD5C\uC18C \uACF5\uAC1C \uC791\uC5C5\uB7C9(3BV)\uC785\uB2C8\uB2E4.";
+      this.threeBVValue.title = threeBV === null ? this.t("threeBV.classicTitle") : this.t("threeBV.description");
       const paused = isPaused(this.game);
-      this.statusValue.textContent = this.autoStartPending ? "\uC790\uB3D9 \uC2DC\uC791 \uC900\uBE44" : paused ? "\uC77C\uC2DC\uC815\uC9C0" : statusLabel(this.game);
+      this.statusValue.textContent = this.autoStartPending ? this.t("status.autoPreparing") : paused ? this.t("status.paused") : statusLabel(this.game, this.language);
       const playing = this.game.status.kind === "playing";
       const hintPending = this.hintRequest !== null;
       this.hintButton.disabled = !playing || hintPending || paused;
-      this.hintButton.textContent = hintPending ? "\uD78C\uD2B8 \uACC4\uC0B0 \uC911\u2026" : "\uD78C\uD2B8";
+      this.hintButton.textContent = hintPending ? this.t("button.hintPending") : this.t("button.hint");
       if ((!playing || paused) && this.flagMode) this.setFlagMode(false);
       this.flagButton.disabled = !playing || paused;
-      this.flagButton.title = paused ? "\uC77C\uC2DC\uC815\uC9C0\uB97C \uD574\uC81C\uD55C \uB4A4 \uC0AC\uC6A9\uD560 \uC218 \uC788\uC2B5\uB2C8\uB2E4." : playing ? "\uBCF4\uB4DC \uC785\uB825\uC774 \uAE43\uBC1C\uC744 \uD1A0\uAE00\uD558\uB3C4\uB85D \uC804\uD658\uD569\uB2C8\uB2E4." : "\uC9C4\uD589 \uC911\uC778 \uD310\uC5D0\uC11C\uB9CC \uAE43\uBC1C \uBAA8\uB4DC\uB97C \uC0AC\uC6A9\uD560 \uC218 \uC788\uC2B5\uB2C8\uB2E4.";
+      this.flagButton.title = paused ? this.t("pause.flagTitle") : playing ? this.t("pause.flagActiveTitle") : this.t("pause.flagUnavailableTitle");
       this.pauseButton.disabled = !playing || this.autoStartPending;
-      this.pauseButton.textContent = paused ? "\uACC4\uC18D\uD558\uAE30" : "\uC77C\uC2DC\uC815\uC9C0";
+      this.pauseButton.textContent = this.t(paused ? "button.resume" : "button.pause");
       this.pauseButton.setAttribute("aria-pressed", String(paused));
-      this.pauseButton.title = paused ? "\uD0C0\uC774\uBA38\uC640 \uBCF4\uB4DC \uC870\uC791\uC744 \uB2E4\uC2DC \uC2DC\uC791\uD569\uB2C8\uB2E4." : "\uBCF4\uB4DC\uB97C \uC644\uC804\uD788 \uAC00\uB9AC\uACE0 \uD0C0\uC774\uBA38\uB97C \uBA48\uCDA5\uB2C8\uB2E4.";
-      this.hintButton.title = hintPending ? "\uD604\uC7AC \uD310\uC758 \uD78C\uD2B8\uB97C \uACC4\uC0B0\uD558\uACE0 \uC788\uC2B5\uB2C8\uB2E4." : this.game.status.kind !== "playing" ? "\uC9C4\uD589 \uC911\uC778 \uD310\uC5D0\uC11C\uB9CC \uD78C\uD2B8\uB97C \uC0AC\uC6A9\uD560 \uC218 \uC788\uC2B5\uB2C8\uB2E4." : this.solver.sourceAvailable ? "\uACF5\uAC1C \uC815\uBCF4\uB85C \uD655\uC815 \uC548\uC804 \uCE78\uC744 \uCC3E\uC2B5\uB2C8\uB2E4." : "\uC774 \uBE0C\uB77C\uC6B0\uC800\uC5D0\uC11C\uB294 Worker \uD78C\uD2B8\uB97C \uC0AC\uC6A9\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.";
+      this.pauseButton.title = paused ? this.t("pause.resumeTitle") : this.t("pause.pauseTitle");
+      this.hintButton.title = hintPending ? this.t("hint.pendingTitle") : this.game.status.kind !== "playing" ? this.t("hint.unavailableTitle") : this.solver.sourceAvailable ? this.t("hint.proofTitle") : this.t("hint.workerUnavailableTitle");
+      this.soundButton.textContent = this.t(this.soundEnabled ? "button.soundOn" : "button.soundOff");
       this.renderNotice();
       this.renderAutoStartReport();
+      this.renderHintExplanation();
       this.renderResult();
     }
     renderNotice() {
-      const text = this.notice?.text ?? guidanceFor(this.game);
+      const text = this.notice?.text ?? guidanceFor(this.game, this.language);
       const tone = this.notice?.tone ?? "neutral";
       if (this.statusLine.dataset.tone !== tone) this.statusLine.dataset.tone = tone;
       if (this.statusLine.textContent !== text) this.statusLine.textContent = text;
@@ -2388,13 +2800,16 @@ button {
     setFlagMode(enabled) {
       this.flagMode = enabled;
       this.flagButton.setAttribute("aria-pressed", String(enabled));
-      this.flagButton.textContent = enabled ? "\uAE43\uBC1C \uBAA8\uB4DC: \uCF2C" : "\uAE43\uBC1C \uBAA8\uB4DC: \uB054";
+      this.flagButton.textContent = this.t(enabled ? "button.flagOn" : "button.flagOff");
     }
     renderAutoStartReport() {
       if (this.autoStartPending) {
         this.autoReport.hidden = false;
         this.autoReport.dataset.tone = "neutral";
-        const text2 = `\uC790\uB3D9 \uC2DC\uC791 \uBD84\uC11D \uC911 \xB7 \uC790\uB3D9 \uD074\uB9AD ${this.autoStartClicks}\uD68C \xB7 \uC5F4\uB9B0 \uCE78 ${countRevealed(this.game.revealed)}`;
+        const text2 = this.t("auto.progress", {
+          clicks: this.autoStartClicks,
+          opened: countRevealed(this.game.revealed)
+        });
         if (this.autoReport.textContent !== text2) this.autoReport.textContent = text2;
         return;
       }
@@ -2406,8 +2821,28 @@ button {
       }
       this.autoReport.hidden = false;
       this.autoReport.dataset.tone = report.halt.kind === "analysisUnavailable" ? "warning" : "neutral";
-      const text = describeStartReport(report);
+      const text = describeStartReport(report, this.language);
       if (this.autoReport.textContent !== text) this.autoReport.textContent = text;
+    }
+    renderHintExplanation() {
+      const explanation = this.hintExplanation;
+      this.hintExplanationPanel.hidden = explanation === null;
+      if (explanation === null) return;
+      const row = Math.floor(explanation.index / explanation.width) + 1;
+      const col = explanation.index % explanation.width + 1;
+      this.hintExplanationSummary.textContent = explanation.outcome === "complete" ? this.t("hint.explainComplete", { row, col }) : this.t("hint.explainIncomplete", { row, col });
+      const clues = explanation.relatedClues.map(
+        (clue) => this.t("hint.clue", {
+          row: Math.floor(clue.index / explanation.width) + 1,
+          col: clue.index % explanation.width + 1,
+          count: clue.adjacent
+        })
+      );
+      const context = clues.length === 0 ? this.t("hint.noNearbyClues") : this.t("hint.nearbyClues", { clues: clues.join(" \xB7 ") });
+      this.hintExplanationClues.textContent = this.t("hint.totalMines", {
+        count: explanation.totalMines,
+        context
+      });
     }
     renderResult() {
       if (!isFinished(this.game)) {
@@ -2416,42 +2851,54 @@ button {
       }
       this.result.hidden = false;
       if (this.game.status.kind === "won") {
-        this.resultTitle.textContent = "\uC2B9\uB9AC";
+        this.resultTitle.textContent = this.t("result.win");
       } else if (this.game.status.kind === "lost") {
-        this.resultTitle.textContent = "\uD328\uBC30";
+        this.resultTitle.textContent = this.t("result.loss");
       } else {
-        this.resultTitle.textContent = "\uC790\uB3D9 \uC644\uC8FC";
+        this.resultTitle.textContent = this.t("result.autoCleared");
       }
       const items = [];
       if (this.game.status.kind === "autoCleared") {
-        items.push(["\uC790\uB3D9 \uC2DC\uC791", "\uBAA8\uB4E0 \uC548\uC804 \uCE78\uC744 \uC790\uB3D9\uC73C\uB85C \uC5F4\uC5C8\uC2B5\uB2C8\uB2E4."]);
-        items.push(["\uAE30\uB85D", "\uC800\uC7A5\uD558\uC9C0 \uC54A\uC74C"]);
+        items.push([this.t("result.label.autoStart"), this.t("result.autoStart")]);
+        items.push([this.t("result.label.record"), this.t("result.notRecorded")]);
       } else {
-        items.push(["\uC2DC\uAC04", formatElapsed(elapsedMs(this.game, monotonicNow()))]);
+        items.push([this.t("result.label.time"), formatElapsed(elapsedMs(this.game, monotonicNow()))]);
         items.push([
-          "\uC785\uB825",
-          `${this.game.inputs.total} (\uC720\uD6A8 ${this.game.inputs.valid} / \uB0AD\uBE44 ${this.game.inputs.wasted})`
+          this.t("result.label.inputs"),
+          this.t("result.inputs", {
+            total: this.game.inputs.total,
+            valid: this.game.inputs.valid,
+            wasted: this.game.inputs.wasted
+          })
         ]);
-        items.push(["\uD78C\uD2B8", `\uCD94\uB860 ${this.game.hints.deduced} / \uAD6C\uC81C ${this.game.hints.rescue}`]);
+        items.push([
+          this.t("result.label.hints"),
+          this.t("result.hints", { deduced: this.game.hints.deduced, rescue: this.game.hints.rescue })
+        ]);
         const threeBV = this.threeBVTotal();
         if (threeBV !== null) {
           const remaining = this.startRemainingThreeBV();
           items.push([
-            "3BV",
-            this.game.config.startMode === "auto" && remaining !== null ? `\uC804\uCCB4 ${threeBV} \xB7 \uC794\uC5EC ${remaining}` : String(threeBV)
+            this.t("result.label.threeBV"),
+            this.game.config.startMode === "auto" && remaining !== null ? this.t("result.threeBV", { total: threeBV, remaining }) : String(threeBV)
           ]);
           const efficiency = this.efficiencyOf(this.game.inputs.total);
-          items.push(["\uD6A8\uC728", efficiency === null ? "\u2014" : formatEfficiency(efficiency)]);
+          items.push([this.t("result.efficiency"), efficiency === null ? "\u2014" : formatEfficiency(efficiency)]);
         }
         if (this.game.status.kind === "won" && this.game.startedAt === null) {
-          items.push(["\uAE30\uB85D", "\uCCAB \uC0AC\uB78C \uBCF4\uB4DC \uC785\uB825 \uC5C6\uC774 \uB05D\uB09C \uD310\uC740 \uC800\uC7A5\uD558\uC9C0 \uC54A\uC74C"]);
+          items.push([this.t("result.label.record"), this.t("result.untimed")]);
         }
       }
       const mineReview = this.mineReviewSummary();
-      if (mineReview !== null) items.push(["\uC9C0\uB8B0 \uAC80\uD1A0", mineReview]);
+      if (mineReview !== null) items.push([this.t("result.label.mineReview"), mineReview]);
       items.push([
-        "\uBCF4\uB4DC",
-        `${this.game.config.width}\xD7${this.game.config.height}, \uC9C0\uB8B0 ${this.game.config.mines}`
+        this.t("result.label.board"),
+        this.t("result.board", {
+          width: this.game.config.width,
+          height: this.game.config.height,
+          mines: this.game.config.mines,
+          mineLabel: this.game.config.mines === 1 ? "mine" : "mines"
+        })
       ]);
       this.resultStats.replaceChildren(
         ...items.map(([label, value]) => {
@@ -2478,7 +2925,7 @@ button {
       return remainingThreeBV(truth, revealed);
     }
     efficiencyOf(inputs) {
-      if (inputs <= 0 || this.game.hints.deduced > 0 || this.game.hints.rescue > 0) return null;
+      if (inputs <= 0) return null;
       const numerator = this.game.config.startMode === "auto" ? this.startRemainingThreeBV() : this.threeBVTotal();
       return numerator === null ? null : numerator / inputs;
     }
@@ -2487,12 +2934,12 @@ button {
       if (review.length === 0 && !isFinished(this.game)) return null;
       const count = (kind) => review.filter((cell) => cell.kind === kind).length;
       const parts = [
-        `\uB9DE\uAC8C \uD45C\uC2DC ${count("correctFlag")}`,
-        `\uC2E4\uD328 ${count("exploded")}`,
-        `\uBBF8\uBC1C\uACAC ${count("undiscovered")}`
+        this.t("mineReview.correct", { count: count("correctFlag") }),
+        this.t("mineReview.exploded", { count: count("exploded") }),
+        this.t("mineReview.undiscovered", { count: count("undiscovered") })
       ];
       const wrongFlags = count("wrongFlag");
-      if (wrongFlags > 0) parts.push(`\uC798\uBABB\uB41C \uAE43\uBC1C ${wrongFlags}`);
+      if (wrongFlags > 0) parts.push(this.t("mineReview.wrong", { count: wrongFlags }));
       return parts.join(" \xB7 ");
     }
     recordHighScore(game) {
@@ -2523,7 +2970,9 @@ button {
       if (!this.highScoreDialog.open) this.highScoreDialog.showModal();
     }
     renderHighScores() {
-      this.highScoreStorageStatus.textContent = this.highScoreStorageAvailable ? "\uBCF4\uB4DC \uD06C\uAE30\xB7\uC9C0\uB8B0 \uC218\xB7\uC2DC\uC791 \uBC29\uC2DD(K/A \uD3EC\uD568)\uBCC4 \uBE44\uAD50\uC785\uB2C8\uB2E4. \uCD94\uB860 \uD78C\uD2B8\uB294 \uAD6C\uC81C \uC5C6\uB294 \uC21C\uC704\uC5D0 \uD3EC\uD568\uD558\uACE0, \uAD6C\uC81C \uC0AC\uC6A9\uC740 \uB530\uB85C \uBD05\uB2C8\uB2E4." : "\uBE0C\uB77C\uC6B0\uC800 \uC800\uC7A5\uC18C\uB97C \uC0AC\uC6A9\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4. \uAE30\uB85D\uC740 \uC774 \uD398\uC774\uC9C0\uAC00 \uC5F4\uB824 \uC788\uB294 \uB3D9\uC548\uC5D0\uB9CC \uC720\uC9C0\uB429\uB2C8\uB2E4.";
+      this.highScoreStorageStatus.textContent = this.t(
+        this.highScoreStorageAvailable ? "highScores.storageAvailable" : "highScores.storageUnavailable"
+      );
       const configurations = /* @__PURE__ */ new Map();
       for (const score of this.highScores) {
         configurations.set(highScoreConfigKey(score), {
@@ -2552,8 +3001,17 @@ button {
         ...options.map(([key, config]) => {
           const option = document.createElement("option");
           option.value = key;
-          const mode = config.startMode === "auto" ? `\uC790\uB3D9 \uC2DC\uC791 K ${config.autoStartSettings?.targetSafeCount ?? "?"} / A ${config.autoStartSettings?.clickLimit ?? "?"}` : "\uD074\uB798\uC2DD";
-          option.textContent = `${config.width}\xD7${config.height} \xB7 \uC9C0\uB8B0 ${config.mines} \xB7 ${mode}`;
+          const mode = config.startMode === "auto" ? this.t("mode.auto", {
+            target: config.autoStartSettings?.targetSafeCount ?? "?",
+            limit: config.autoStartSettings?.clickLimit ?? "?"
+          }) : this.t("mode.classic");
+          option.textContent = this.t("score.config", {
+            width: config.width,
+            height: config.height,
+            mines: config.mines,
+            mineLabel: config.mines === 1 ? "mine" : "mines",
+            mode
+          });
           return option;
         })
       );
@@ -2568,13 +3026,13 @@ button {
       this.renderHighScoreTrack(
         this.noRescueHighScoreList,
         sortHighScores(selectedScores.filter((score) => score.rescueHints === 0), sort).slice(0, 20),
-        "\uC774 \uC124\uC815\uC5D0\uC11C \uAD6C\uC81C \uD78C\uD2B8 \uC5C6\uC774 \uC774\uAE34 \uAE30\uB85D\uC774 \uC5C6\uC2B5\uB2C8\uB2E4.",
+        this.t("highScores.emptyNoRescue"),
         sort
       );
       this.renderHighScoreTrack(
         this.rescueHighScoreList,
         sortHighScores(selectedScores.filter((score) => score.rescueHints > 0), sort).slice(0, 20),
-        "\uC774 \uC124\uC815\uC5D0\uC11C \uAD6C\uC81C \uD78C\uD2B8\uB97C \uC0AC\uC6A9\uD574 \uC774\uAE34 \uAE30\uB85D\uC774 \uC5C6\uC2B5\uB2C8\uB2E4.",
+        this.t("highScores.emptyRescue"),
         sort
       );
     }
@@ -2589,15 +3047,35 @@ button {
         ...scores.map((score, index) => {
           const item = document.createElement("li");
           const heading = document.createElement("strong");
-          heading.textContent = `${index + 1}. ${scoreHeading(score, sort)}`;
+          heading.textContent = `${index + 1}. ${scoreHeading(score, sort, this.language)}`;
           const details = document.createElement("span");
-          const mode = score.startMode === "auto" ? `\uC790\uB3D9 \uC2DC\uC791 K ${score.autoStartSettings?.targetSafeCount ?? "?"} / A ${score.autoStartSettings?.clickLimit ?? "?"}` : "\uD074\uB798\uC2DD";
+          const mode = score.startMode === "auto" ? this.t("mode.auto", {
+            target: score.autoStartSettings?.targetSafeCount ?? "?",
+            limit: score.autoStartSettings?.clickLimit ?? "?"
+          }) : this.t("mode.classic");
           const efficiency = scoreEfficiency(score);
-          const threeBV = score.threeBV === void 0 ? "3BV \u2014" : score.startMode === "auto" && score.remainingThreeBV !== void 0 ? `3BV ${score.threeBV} (\uC794\uC5EC ${score.remainingThreeBV})` : `3BV ${score.threeBV}`;
-          details.textContent = `${score.width}\xD7${score.height} \xB7 \uC9C0\uB8B0 ${score.mines} \xB7 ${mode} \xB7 ${threeBV} \xB7 \uD6A8\uC728 ${efficiency === null ? "\u2014" : formatEfficiency(efficiency)} \xB7 \uC785\uB825 ${score.inputs ?? "\u2014"} \xB7 \uC790\uB3D9 \uD074\uB9AD ${score.autoClicks}\uD68C \xB7 \uD78C\uD2B8 \uCD94\uB860 ${score.deducedHints} / \uAD6C\uC81C ${score.rescueHints}`;
+          const threeBV = score.threeBV === void 0 ? this.t("score.threeBV") : score.startMode === "auto" && score.remainingThreeBV !== void 0 ? this.t("score.threeBVRemaining", {
+            total: score.threeBV,
+            remaining: score.remainingThreeBV
+          }) : this.t("score.threeBVTotal", { total: score.threeBV });
+          details.textContent = this.t("score.details", {
+            config: this.t("score.config", {
+              width: score.width,
+              height: score.height,
+              mines: score.mines,
+              mineLabel: score.mines === 1 ? "mine" : "mines",
+              mode
+            }),
+            threeBV,
+            efficiency: efficiency === null ? "\u2014" : formatEfficiency(efficiency),
+            inputs: score.inputs ?? "\u2014",
+            clicks: score.autoClicks,
+            deduced: score.deducedHints,
+            rescue: score.rescueHints
+          });
           const date = document.createElement("time");
           date.dateTime = score.wonAt;
-          date.textContent = new Date(score.wonAt).toLocaleString();
+          date.textContent = new Date(score.wonAt).toLocaleString(this.language === "ko" ? "ko-KR" : "en-US");
           item.append(heading, details, date);
           return item;
         })
@@ -2624,7 +3102,7 @@ button {
           );
           if (result.kind === "ok") return result.result;
           throw new Error(
-            result.kind === "error" ? result.message : "\uC790\uB3D9 \uC2DC\uC791 \uBD84\uC11D \uC694\uCCAD\uC774 \uCDE8\uC18C\uB418\uC5C8\uC2B5\uB2C8\uB2E4."
+            result.kind === "error" ? result.message : this.t("auto.workerCancelled")
           );
         },
         isCancelled: () => controller.signal.aborted || this.game.gameId !== started.gameId,
@@ -2642,7 +3120,7 @@ button {
         if (this.game.gameId !== started.gameId) return;
         if (result.report === null) {
           this.setNotice(
-            result.error ?? "\uC790\uB3D9 \uC2DC\uC791\uC744 \uC2DC\uC791\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4. \uC0C8 \uAC8C\uC784\uC744 \uC2DC\uC791\uD574 \uC8FC\uC138\uC694.",
+            result.error ?? this.t("auto.failed"),
             "error"
           );
           this.renderInfo();
@@ -2656,7 +3134,7 @@ button {
         this.autoStartPending = false;
         if (controller.signal.aborted) return;
         this.setNotice(
-          error instanceof Error ? error.message : "\uC790\uB3D9 \uC2DC\uC791 \uC911 \uC624\uB958\uAC00 \uBC1C\uC0DD\uD588\uC2B5\uB2C8\uB2E4.",
+          error instanceof Error ? error.message : this.t("auto.error"),
           "error"
         );
         this.renderInfo();
@@ -2668,25 +3146,40 @@ button {
       switch (report.halt.kind) {
         case "targetReached":
           this.setNotice(
-            `\uC790\uB3D9 \uC2DC\uC791 \uC644\uB8CC: \uD655\uC815 \uC548\uC804 \uD6C4\uBCF4 ${report.halt.provenSafeCandidates}\uAC1C\uB97C \uD655\uC778\uD588\uC2B5\uB2C8\uB2E4. \uC790\uB3D9 \uD074\uB9AD ${clicks}\uD68C \xB7 \uC5F4\uB9B0 \uCE78 ${opened}. \uC774\uC81C \uC9C1\uC811 \uD50C\uB808\uC774\uD558\uC138\uC694.` + (report.halt.analysisComplete ? "" : " (\uD0D0\uC0C9 \uC77C\uBD80 \uC644\uB8CC)"),
+            this.t("notice.autoTarget", {
+              safe: report.halt.provenSafeCandidates,
+              clicks,
+              opened,
+              partial: report.halt.analysisComplete ? "" : this.t("auto.partial")
+            }),
             "success"
           );
           return;
         case "clickLimit":
           this.setNotice(
-            `\uC790\uB3D9 \uD074\uB9AD \uC0C1\uD55C ${report.clickLimit}\uD68C\uC5D0 \uB3C4\uB2EC\uD588\uC2B5\uB2C8\uB2E4. \uD655\uC778\uB41C \uC548\uC804 \uD6C4\uBCF4 ${report.halt.provenSafeCandidates}\uAC1C. ` + (report.halt.analysisComplete ? "\uD0D0\uC0C9 \uC644\uACB0." : "\uD0D0\uC0C9 \uBBF8\uC644\uB8CC\uB85C \uBAA9\uD45C \uBBF8\uD655\uC778.") + ` \uC790\uB3D9 \uD074\uB9AD ${clicks}\uD68C \xB7 \uC5F4\uB9B0 \uCE78 ${opened}.`,
+            this.t("notice.autoClickLimit", {
+              limit: report.clickLimit,
+              safe: report.halt.provenSafeCandidates,
+              completion: report.halt.analysisComplete ? this.t("auto.searchComplete") : this.t("auto.searchUnverified"),
+              clicks,
+              opened
+            }),
             "warning"
           );
           return;
         case "autoCleared":
           this.setNotice(
-            `\uC790\uB3D9 \uC2DC\uC791\uC774 \uBAA8\uB4E0 \uC548\uC804 \uCE78\uC744 \uC5F4\uC5C8\uC2B5\uB2C8\uB2E4(\uC790\uB3D9 \uD074\uB9AD ${clicks}\uD68C). \uC2B9\uB9AC \uAE30\uB85D\uC740 \uB9CC\uB4E4\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.`,
+            this.t("notice.autoFinished", { clicks }),
             "warning"
           );
           return;
         case "analysisUnavailable":
           this.setNotice(
-            `${error ?? "\uC790\uB3D9 \uC2DC\uC791 \uBD84\uC11D\uC744 \uC644\uB8CC\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4."} \uD55C \uCE78 \uC774\uC0C1 \uC5F4\uB838\uC73C\uBBC0\uB85C \uD604\uC7AC \uD310\uC744 \uC778\uACC4\uD569\uB2C8\uB2E4. \uC790\uB3D9 \uD074\uB9AD ${clicks}\uD68C \xB7 \uC5F4\uB9B0 \uCE78 ${opened}.`,
+            this.t("notice.autoUnavailable", {
+              error: error ?? this.t("auto.analysisFailed"),
+              clicks,
+              opened
+            }),
             "warning"
           );
           return;
@@ -2695,11 +3188,11 @@ button {
     async handleHint() {
       if (this.hintRequest !== null) return;
       if (this.game.status.kind === "awaitingFirstReveal") {
-        this.setNotice("\uD074\uB798\uC2DD \uCCAB \uACF5\uAC1C \uC804\uC5D0\uB294 \uD78C\uD2B8\uB97C \uC0AC\uC6A9\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.", "warning");
+        this.setNotice(this.t("hint.classicFirst"), "warning");
         return;
       }
       if (this.game.status.kind !== "playing") {
-        this.setNotice("\uC9C4\uD589 \uC911\uC778 \uD310\uC5D0\uC11C\uB9CC \uD78C\uD2B8\uB97C \uC0AC\uC6A9\uD560 \uC218 \uC788\uC2B5\uB2C8\uB2E4.", "warning");
+        this.setNotice(this.t("hint.gameUnavailable"), "warning");
         return;
       }
       const started = this.game;
@@ -2731,7 +3224,7 @@ button {
           failure = result.message;
         }
       } catch (error) {
-        failure = error instanceof Error ? error.message : "\uD78C\uD2B8 \uBD84\uC11D \uC911 \uC624\uB958\uAC00 \uBC1C\uC0DD\uD588\uC2B5\uB2C8\uB2E4.";
+        failure = error instanceof Error ? error.message : this.t("hint.analysisError");
       }
       if (this.hintRequest?.id !== identity) return;
       this.hintRequest = null;
@@ -2753,16 +3246,16 @@ button {
           return truth !== null && truth.mines[index] !== 1;
         }
       });
-      this.applyHintDecision(current, decision);
+      this.applyHintDecision(current, decision, solve);
     }
-    applyHintDecision(current, decision) {
+    applyHintDecision(current, decision, solve) {
       if (decision.kind === "unavailable") {
         this.showHintUnavailable(decision.reason);
         return;
       }
       if (decision.kind === "inconsistent") {
         this.setNotice(
-          "\uBD84\uC11D \uACB0\uACFC\uAC00 \uACF5\uAC1C \uC22B\uC790\uC640 \uC77C\uCE58\uD558\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4. \uBCF4\uB4DC\uB97C \uBCC0\uACBD\uD558\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4.",
+          this.t("hint.inconsistent"),
           "error"
         );
         this.renderInfo();
@@ -2777,34 +3270,47 @@ button {
       );
       if (next === current) {
         this.setNotice(
-          "\uD78C\uD2B8 \uACF5\uAC1C\uB97C \uCDE8\uC18C\uD588\uC2B5\uB2C8\uB2E4: \uB0B4\uBD80 \uC548\uC804\uC131 \uAC80\uC0AC\uC5D0 \uC2E4\uD328\uD588\uC2B5\uB2C8\uB2E4. \uBCF4\uB4DC\uB294 \uBCC0\uACBD\uB418\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4.",
+          this.t("hint.internalSafety"),
           "error"
         );
         this.renderInfo();
         return;
       }
+      this.tileSound.play();
       this.hintRngState = decision.rngState;
       this.hintedIndex = decision.index;
+      if (decision.kind === "deduced") {
+        const snapshot = toPlayerSnapshot(current);
+        const outcome = solve.outcome === "incomplete" ? "incomplete" : "complete";
+        this.hintExplanation = buildHintExplanation(snapshot, decision.index, outcome);
+        this.hintRelatedIndices = /* @__PURE__ */ new Set([
+          decision.index,
+          ...this.hintExplanation.relatedClues.map((clue) => clue.index)
+        ]);
+      } else {
+        this.hintExplanation = null;
+        this.hintRelatedIndices = /* @__PURE__ */ new Set();
+      }
       const row = Math.floor(decision.index / current.config.width) + 1;
       const col = decision.index % current.config.width + 1;
       const opened = countRevealed(next.revealed) - beforeOpened;
-      const cascade = opened > 1 ? `, \uC5F0\uC1C4 ${opened}\uCE78` : "";
+      const cascade = opened > 1 ? this.t("hint.cascade", { count: opened }) : "";
       this.applyGame(next);
-      const message = decision.kind === "deduced" ? `\uCD94\uB860 \uD78C\uD2B8: \uACF5\uAC1C \uC815\uBCF4\uB85C \uC548\uC804\uC744 \uC99D\uBA85\uD55C \uCE78\uC744 \uC5F4\uC5C8\uC2B5\uB2C8\uB2E4. (\uD589 ${row}, \uC5F4 ${col}${cascade})` : `\uAD6C\uC81C \uD78C\uD2B8: \uC774 \uC8FC\uBCC0\uC5D0\uC11C \uD655\uC815 \uC548\uC804 \uCE78\uC744 \uCC3E\uC744 \uC218 \uC5C6\uC5B4 \uC548\uC804 \uCE78\uC744 \uACF5\uAC1C\uD588\uC2B5\uB2C8\uB2E4. (\uD589 ${row}, \uC5F4 ${col}${cascade})`;
+      const message = decision.kind === "deduced" ? this.t("hint.deduced", { row, col, cascade }) : this.t("hint.rescue", { row, col, cascade });
       if (next.status.kind === "won") {
-        this.setNotice(`${message} \uBAA8\uB4E0 \uC548\uC804 \uCE78\uC744 \uC5F4\uC5C8\uC2B5\uB2C8\uB2E4. \uC2B9\uB9AC!`, "success");
+        this.setNotice(`${message}${this.t("hint.winSuffix")}`, "success");
       } else {
         this.setNotice(message, decision.kind === "deduced" ? "success" : "warning");
       }
     }
     showHintUnavailable(reason, detail) {
-      const messages = {
-        noEligibleTile: "\uD78C\uD2B8 \uD6C4\uBCF4\uAC00 \uC5C6\uC2B5\uB2C8\uB2E4. \uC5F4\uB9B0 \uCE78\uC774\uB098 \uAE43\uBC1C\uC5D0 \uC778\uC811\uD55C \uB2EB\uD78C \uCE78\uC774 \uC788\uC5B4\uC57C \uD569\uB2C8\uB2E4.",
-        noSafeEligibleTile: "\uC9C0\uAE08\uC740 \uD78C\uD2B8\uB85C \uC5F4 \uC218 \uC788\uB294 \uCE78\uC744 \uCC3E\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4. \uBCF4\uB4DC\uB294 \uBCC0\uACBD\uB418\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4.",
-        incomplete: "\uD0D0\uC0C9 \uD55C\uB3C4\uC5D0 \uB3C4\uB2EC\uD574 \uC548\uC804\uC744 \uD655\uC815\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4. \uAD6C\uC81C \uD78C\uD2B8\uB294 \uC0AC\uC6A9\uD558\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4.",
-        analysisError: detail === void 0 ? "\uD78C\uD2B8 \uBD84\uC11D\uC744 \uC644\uB8CC\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4. \uBCF4\uB4DC\uB294 \uBCC0\uACBD\uB418\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4." : `\uD78C\uD2B8 \uBD84\uC11D\uC744 \uC644\uB8CC\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4: ${detail} \uBCF4\uB4DC\uB294 \uBCC0\uACBD\uB418\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4.`
+      const messages2 = {
+        noEligibleTile: this.t("hint.noEligible"),
+        noSafeEligibleTile: this.t("hint.noSafe"),
+        incomplete: this.t("hint.incomplete"),
+        analysisError: detail === void 0 ? this.t("hint.analysisUnavailable") : this.t("hint.analysisUnavailableDetail", { detail })
       };
-      this.setNotice(messages[reason], reason === "incomplete" || reason === "analysisError" ? "warning" : "neutral");
+      this.setNotice(messages2[reason], reason === "incomplete" || reason === "analysisError" ? "warning" : "neutral");
       this.renderInfo();
     }
     nextRequestId(kind) {
@@ -2868,110 +3374,127 @@ button {
     <header class="hero">
       <div>
         <h1>Clue by Clue</h1>
-        <p>\uC624\uD504\uB77C\uC778 \uB2E8\uC77C \uD30C\uC77C \uC9C0\uB8B0\uCC3E\uAE30. \uC790\uB3D9 \uC2DC\uC791\uACFC \uC815\uD655 CSP \uD78C\uD2B8\uB97C \uC0AC\uC6A9\uD560 \uC218 \uC788\uC2B5\uB2C8\uB2E4.</p>
+        <p data-i18n="app.tagline">\uC624\uD504\uB77C\uC778 \uB2E8\uC77C \uD30C\uC77C \uC9C0\uB8B0\uCC3E\uAE30. \uC790\uB3D9 \uC2DC\uC791\uACFC \uC815\uD655 CSP \uD78C\uD2B8\uB97C \uC0AC\uC6A9\uD560 \uC218 \uC788\uC2B5\uB2C8\uB2E4.</p>
+      </div>
+      <div class="header-controls">
+        <label for="language-select"><span data-i18n="language.label">\uC5B8\uC5B4</span>
+          <select id="language-select" aria-label="\uC5B8\uC5B4" data-i18n-aria-label="language.label">
+            <option value="ko" data-i18n="language.korean">\uD55C\uAD6D\uC5B4</option>
+            <option value="en">English</option>
+          </select>
+        </label>
       </div>
     </header>
     <div class="layout">
-      <section class="panel board-panel" aria-label="\uAC8C\uC784">
+      <section class="panel board-panel" aria-label="\uAC8C\uC784" data-i18n-aria-label="board.game">
         <div class="toolbar">
-          <button type="button" class="button primary" id="new-game">\uC0C8 \uAC8C\uC784</button>
-          <button type="button" class="button" id="hint-button" disabled>\uD78C\uD2B8</button>
-          <button type="button" class="button" id="flag-button" aria-pressed="false">\uAE43\uBC1C \uBAA8\uB4DC: \uB054</button>
-          <button type="button" class="button" id="pause-button" aria-pressed="false" disabled>\uC77C\uC2DC\uC815\uC9C0</button>
-          <button type="button" class="button" id="high-scores-button">\uCD5C\uACE0 \uAE30\uB85D</button>
+          <button type="button" class="button primary" id="new-game" data-i18n="button.newGame">\uC0C8 \uAC8C\uC784</button>
+          <button type="button" class="button" id="hint-button" disabled data-i18n="button.hint">\uD78C\uD2B8</button>
+          <button type="button" class="button" id="flag-button" aria-pressed="false" data-i18n="button.flagOff">\uAE43\uBC1C \uBAA8\uB4DC: \uB054</button>
+          <button type="button" class="button" id="pause-button" aria-pressed="false" disabled data-i18n="button.pause">\uC77C\uC2DC\uC815\uC9C0</button>
+          <button type="button" class="button" id="sound-button" aria-pressed="true" data-i18n="button.soundOn">\uD6A8\uACFC\uC74C: \uCF2C</button>
+          <button type="button" class="button" id="high-scores-button" data-i18n="button.highScores">\uCD5C\uACE0 \uAE30\uB85D</button>
           <span class="hint-text" id="game-meta"></span>
         </div>
         <div class="metric-strip">
-          <div class="metric"><span class="label">\uC2DC\uAC04</span><span class="value" id="timer-value">00:00.0</span></div>
-          <div class="metric"><span class="label">\uB0A8\uC740 \uC9C0\uB8B0(\uCD94\uC815)</span><span class="value" id="remaining-value">0</span></div>
-          <div class="metric"><span class="label">3BV</span><span class="value" id="threebv-value">\u2014</span></div>
-          <div class="metric"><span class="label">\uC0C1\uD0DC</span><span class="value" id="status-value">\uB300\uAE30</span></div>
+          <div class="metric"><span class="label" data-i18n="metric.time">\uC2DC\uAC04</span><span class="value" id="timer-value">00:00.0</span></div>
+          <div class="metric"><span class="label" data-i18n="metric.remaining">\uB0A8\uC740 \uC9C0\uB8B0(\uCD94\uC815)</span><span class="value" id="remaining-value">0</span></div>
+          <div class="metric"><span class="label" data-i18n="metric.threeBV">3BV</span><span class="value" id="threebv-value">\u2014</span></div>
+          <div class="metric"><span class="label" data-i18n="metric.status">\uC0C1\uD0DC</span><span class="value" id="status-value">\uB300\uAE30</span></div>
         </div>
         <p class="status-text" id="status-line" role="status" aria-live="polite"></p>
         <p class="auto-report" id="auto-start-report" role="status" aria-live="polite" hidden></p>
         <div class="board-scroll" id="board-scroll">
           <div class="board-stage">
-            <div class="board" id="board" role="grid" aria-label="\uC9C0\uB8B0\uCC3E\uAE30 \uBCF4\uB4DC"></div>
+            <div class="board" id="board" role="grid" aria-label="\uC9C0\uB8B0\uCC3E\uAE30 \uBCF4\uB4DC" data-i18n-aria-label="board.grid"></div>
             <div class="board-pause" id="board-pause" aria-hidden="true" hidden>
-              <strong>\uC77C\uC2DC\uC815\uC9C0</strong>
-              <span>\uBCF4\uB4DC\uB97C \uAC00\uB838\uC2B5\uB2C8\uB2E4. \uACC4\uC18D\uD558\uAE30\uB97C \uB204\uB974\uBA74 \uD0C0\uC774\uBA38\uC640 \uD310\uC774 \uC774\uC5B4\uC9D1\uB2C8\uB2E4.</span>
+              <strong data-i18n="pause.title">\uC77C\uC2DC\uC815\uC9C0</strong>
+              <span data-i18n="pause.body">\uBCF4\uB4DC\uB97C \uAC00\uB838\uC2B5\uB2C8\uB2E4. \uACC4\uC18D\uD558\uAE30\uB97C \uB204\uB974\uBA74 \uD0C0\uC774\uBA38\uC640 \uD310\uC774 \uC774\uC5B4\uC9D1\uB2C8\uB2E4.</span>
             </div>
           </div>
         </div>
-        <p class="legend">\uC88C\uD074\uB9AD: \uC5F4\uAE30/\uCF54\uB4DC \xB7 \uC6B0\uD074\uB9AD \uB610\uB294 F: \uAE43\uBC1C \xB7 \uBC29\uD5A5\uD0A4: \uC774\uB3D9 \xB7 Enter/Space: \uC5F4\uAE30/\uCF54\uB4DC</p>
+        <p class="legend" data-i18n="legend">\uC88C\uD074\uB9AD: \uC5F4\uAE30/\uCF54\uB4DC \xB7 \uC6B0\uD074\uB9AD \uB610\uB294 F: \uAE43\uBC1C \xB7 \uBC29\uD5A5\uD0A4: \uC774\uB3D9 \xB7 Enter/Space: \uC5F4\uAE30/\uCF54\uB4DC</p>
+        <section class="hint-explanation" id="hint-explanation" aria-labelledby="hint-explanation-title" aria-live="polite" hidden>
+          <div class="dialog-heading">
+            <h3 id="hint-explanation-title" data-i18n="hintExplanation.title">\uC774 \uCE78\uC740 \uC65C \uC548\uC804\uD55C\uAC00\uC694?</h3>
+            <button type="button" class="button" id="hint-explanation-close" data-i18n="button.close">\uB2EB\uAE30</button>
+          </div>
+          <p id="hint-explanation-summary"></p>
+          <p id="hint-explanation-clues"></p>
+        </section>
         <div class="result" id="result" hidden aria-live="polite">
           <h2 id="result-title"></h2>
           <dl class="result-grid" id="result-stats"></dl>
           <div class="toolbar">
-            <button type="button" class="button primary" id="new-game-result">\uC0C8 \uAC8C\uC784</button>
-            <button type="button" class="button" id="high-scores-result">\uCD5C\uACE0 \uAE30\uB85D \uBCF4\uAE30</button>
+            <button type="button" class="button primary" id="new-game-result" data-i18n="button.newGame">\uC0C8 \uAC8C\uC784</button>
+            <button type="button" class="button" id="high-scores-result" data-i18n="button.highScoresView">\uCD5C\uACE0 \uAE30\uB85D \uBCF4\uAE30</button>
           </div>
         </div>
       </section>
       <aside class="side">
-        <section class="panel section" aria-label="\uC0C8 \uD310 \uC124\uC815">
-          <h2>\uC0C8 \uD310 \uC124\uC815</h2>
+        <section class="panel section" aria-label="\uC0C8 \uD310 \uC124\uC815" data-i18n-aria-label="settings.title">
+          <h2 id="settings-title" data-i18n="settings.title">\uC0C8 \uD310 \uC124\uC815</h2>
           <div class="field">
-            <label for="difficulty">\uB09C\uC774\uB3C4</label>
+            <label for="difficulty" data-i18n="settings.difficulty">\uB09C\uC774\uB3C4</label>
             <select id="difficulty">
-              <option value="beginner">\uCD08\uAE09 \xB7 9\xD79 / 10</option>
-              <option value="intermediate">\uC911\uAE09 \xB7 16\xD716 / 40</option>
-              <option value="expert" selected>\uACE0\uAE09 \xB7 30\xD716 / 99</option>
-              <option value="custom">\uC0AC\uC6A9\uC790 \uC815\uC758</option>
+              <option value="beginner" data-i18n="settings.beginner">\uCD08\uAE09 \xB7 9\xD79 / 10</option>
+              <option value="intermediate" data-i18n="settings.intermediate">\uC911\uAE09 \xB7 16\xD716 / 40</option>
+              <option value="expert" selected data-i18n="settings.expert">\uACE0\uAE09 \xB7 30\xD716 / 99</option>
+              <option value="custom" data-i18n="settings.custom">\uC0AC\uC6A9\uC790 \uC815\uC758</option>
             </select>
           </div>
           <div id="custom-fields" class="custom-fields" hidden>
             <div class="inline-fields">
-              <div class="field"><label for="custom-width">\uAC00\uB85C (2\u201340)</label><input id="custom-width" type="number" min="2" max="40" step="1" value="30" /></div>
-              <div class="field"><label for="custom-height">\uC138\uB85C (2\u201340)</label><input id="custom-height" type="number" min="2" max="40" step="1" value="16" /></div>
+              <div class="field"><label for="custom-width" data-i18n="settings.width">\uAC00\uB85C (2\u201340)</label><input id="custom-width" type="number" min="2" max="40" step="1" value="30" /></div>
+              <div class="field"><label for="custom-height" data-i18n="settings.height">\uC138\uB85C (2\u201340)</label><input id="custom-height" type="number" min="2" max="40" step="1" value="16" /></div>
             </div>
-            <div class="field"><label for="custom-mines">\uC9C0\uB8B0 \uC218</label><input id="custom-mines" type="number" min="1" step="1" value="99" /></div>
+            <div class="field"><label for="custom-mines" data-i18n="settings.mines">\uC9C0\uB8B0 \uC218</label><input id="custom-mines" type="number" min="1" step="1" value="99" /></div>
           </div>
           <div class="field checkbox-field">
-            <label><input id="auto-start-enabled" type="checkbox" checked /> \uC790\uB3D9 \uC2DC\uC791 \uC0AC\uC6A9</label>
+            <label><input id="auto-start-enabled" type="checkbox" checked /> <span data-i18n="settings.autoStart">\uC790\uB3D9 \uC2DC\uC791 \uC0AC\uC6A9</span></label>
           </div>
           <div class="inline-fields">
-            <div class="field"><label for="target-safe-count">\uBAA9\uD45C \uC548\uC804 K</label><input id="target-safe-count" type="number" min="1" max="20" step="1" value="10" /></div>
-            <div class="field"><label for="click-limit">\uC790\uB3D9 \uD074\uB9AD \uC0C1\uD55C A</label><input id="click-limit" type="number" min="1" max="20" step="1" value="20" /></div>
+            <div class="field"><label for="target-safe-count" data-i18n="settings.targetSafe">\uBAA9\uD45C \uC548\uC804 K</label><input id="target-safe-count" type="number" min="1" max="20" step="1" value="10" /></div>
+            <div class="field"><label for="click-limit" data-i18n="settings.clickLimit">\uC790\uB3D9 \uD074\uB9AD \uC0C1\uD55C A</label><input id="click-limit" type="number" min="1" max="20" step="1" value="20" /></div>
           </div>
-          <p class="hint-text">\uC124\uC815 \uBCC0\uACBD\uC740 \uB2E4\uC74C \uD310\uBD80\uD130 \uC801\uC6A9\uB429\uB2C8\uB2E4. \uC0AC\uC6A9\uC790 \uC815\uC758\uB294 \uCD5C\uB300 1,200\uCE78\uC785\uB2C8\uB2E4. \uC790\uB3D9 \uC2DC\uC791\uC740 \uCD94\uCE21 \uC5C6\uB294 \uD310\uC744 \uBCF4\uC7A5\uD558\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.</p>
+          <p class="hint-text" data-i18n="settings.note">\uC124\uC815 \uBCC0\uACBD\uC740 \uB2E4\uC74C \uD310\uBD80\uD130 \uC801\uC6A9\uB429\uB2C8\uB2E4. \uC0AC\uC6A9\uC790 \uC815\uC758\uB294 \uCD5C\uB300 1,200\uCE78\uC785\uB2C8\uB2E4. \uC790\uB3D9 \uC2DC\uC791\uC740 \uCD94\uCE21 \uC5C6\uB294 \uD310\uC744 \uBCF4\uC7A5\uD558\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.</p>
         </section>
-        <section class="panel section" aria-label="\uD78C\uD2B8\uC640 \uC870\uC791">
-          <h2>\uD78C\uD2B8\uC640 \uC870\uC791</h2>
-          <p class="hint-text">\uD78C\uD2B8\uB294 \uC5F4\uB9B0 \uCE78\uC774\uB098 \uAE43\uBC1C\uC5D0 \uC778\uC811\uD55C \uB2EB\uD78C \uCE78 \uC911 \uACF5\uAC1C \uC22B\uC790\uB85C \uC548\uC804\uC774 \uC99D\uBA85\uB41C \uCE78\uC744 \uBA3C\uC800 \uC5FD\uB2C8\uB2E4. \uD655\uC815\uD560 \uC218 \uC5C6\uC744 \uB54C\uB9CC \uC644\uC804\uD55C \uBD84\uC11D \uB4A4 \uC2E4\uC81C \uC548\uC804 \uCE78\uC744 \uAD6C\uC81C\uB85C \uC5FD\uB2C8\uB2E4.</p>
-          <p class="hint-text">\uC6B0\uD074\uB9AD\uC73C\uB85C \uAE43\uBC1C\uC744 \uAF42\uACE0, \uC5F4\uB9B0 \uC22B\uC790\uB97C \uB2E4\uC2DC \uB204\uB974\uBA74 \uC8FC\uBCC0\uC744 \uD55C \uBC88\uC5D0 \uC5FD\uB2C8\uB2E4(\uCF54\uB4DC). \uC798\uBABB \uAF42\uC740 \uAE43\uBC1C\uB85C \uCF54\uB4DC\uB97C \uC4F0\uBA74 \uD328\uBC30\uD569\uB2C8\uB2E4.</p>
-          <p class="hint-text">\uD130\uCE58 \uAE30\uAE30\uC5D0\uC11C\uB294 \u2018\uAE43\uBC1C \uBAA8\uB4DC\u2019\uB97C \uCF1C\uACE0 \uCE78\uC744 \uB20C\uB7EC \uAE43\uBC1C\uC744 \uD1A0\uAE00\uD569\uB2C8\uB2E4.</p>
+        <section class="panel section" aria-label="\uD78C\uD2B8\uC640 \uC870\uC791" data-i18n-aria-label="instructions.title">
+          <h2 data-i18n="instructions.title">\uD78C\uD2B8\uC640 \uC870\uC791</h2>
+          <p class="hint-text" data-i18n="instructions.hints">\uD78C\uD2B8\uB294 \uC5F4\uB9B0 \uCE78\uC774\uB098 \uAE43\uBC1C\uC5D0 \uC778\uC811\uD55C \uB2EB\uD78C \uCE78 \uC911 \uACF5\uAC1C \uC22B\uC790\uB85C \uC548\uC804\uC774 \uC99D\uBA85\uB41C \uCE78\uC744 \uBA3C\uC800 \uC5FD\uB2C8\uB2E4. \uD655\uC815\uD560 \uC218 \uC5C6\uC744 \uB54C\uB9CC \uC644\uC804\uD55C \uBD84\uC11D \uB4A4 \uC2E4\uC81C \uC548\uC804 \uCE78\uC744 \uAD6C\uC81C\uB85C \uC5FD\uB2C8\uB2E4.</p>
+          <p class="hint-text" data-i18n="instructions.mouse">\uC6B0\uD074\uB9AD\uC73C\uB85C \uAE43\uBC1C\uC744 \uAF42\uACE0, \uC5F4\uB9B0 \uC22B\uC790\uB97C \uB2E4\uC2DC \uB204\uB974\uBA74 \uC8FC\uBCC0\uC744 \uD55C \uBC88\uC5D0 \uC5FD\uB2C8\uB2E4(\uCF54\uB4DC). \uC798\uBABB \uAF42\uC740 \uAE43\uBC1C\uB85C \uCF54\uB4DC\uB97C \uC4F0\uBA74 \uD328\uBC30\uD569\uB2C8\uB2E4.</p>
+          <p class="hint-text" data-i18n="instructions.touch">\uD130\uCE58 \uAE30\uAE30\uC5D0\uC11C\uB294 \u2018\uAE43\uBC1C \uBAA8\uB4DC\u2019\uB97C \uCF1C\uACE0 \uCE78\uC744 \uB20C\uB7EC \uAE43\uBC1C\uC744 \uD1A0\uAE00\uD569\uB2C8\uB2E4.</p>
         </section>
       </aside>
     </div>
     <dialog class="high-score-dialog" id="high-scores-dialog" aria-labelledby="high-scores-title">
       <div class="high-score-content">
         <div class="dialog-heading">
-          <h2 id="high-scores-title">\uCD5C\uACE0 \uAE30\uB85D</h2>
-          <button type="button" class="button" id="high-scores-close">\uB2EB\uAE30</button>
+          <h2 id="high-scores-title" data-i18n="highScores.title">\uCD5C\uACE0 \uAE30\uB85D</h2>
+          <button type="button" class="button" id="high-scores-close" data-i18n="button.close">\uB2EB\uAE30</button>
         </div>
         <p class="hint-text" id="high-score-storage-status"></p>
         <div class="inline-fields high-score-filter">
           <div class="field">
-            <label for="high-score-config">\uBE44\uAD50\uD560 \uBCF4\uB4DC \uC124\uC815</label>
+            <label for="high-score-config" data-i18n="highScores.configLabel">\uBE44\uAD50\uD560 \uBCF4\uB4DC \uC124\uC815</label>
             <select id="high-score-config"></select>
           </div>
           <div class="field">
-            <label for="high-score-sort">\uC815\uB82C \uAE30\uC900</label>
+            <label for="high-score-sort" data-i18n="highScores.sortLabel">\uC815\uB82C \uAE30\uC900</label>
             <select id="high-score-sort">
-              <option value="time">\uC2DC\uAC04 (\uBE60\uB978 \uC21C)</option>
-              <option value="threeBV">3BV (\uB192\uC740 \uC21C)</option>
-              <option value="efficiency">\uD6A8\uC728 (\uB192\uC740 \uC21C)</option>
+              <option value="time" data-i18n="highScores.sortTime">\uC2DC\uAC04 (\uBE60\uB978 \uC21C)</option>
+              <option value="threeBV" data-i18n="highScores.sortThreeBV">3BV (\uB192\uC740 \uC21C)</option>
+              <option value="efficiency" data-i18n="highScores.sortEfficiency">\uD6A8\uC728 (\uB192\uC740 \uC21C)</option>
             </select>
           </div>
         </div>
         <div class="high-score-tracks">
           <section class="high-score-track" aria-labelledby="no-rescue-high-scores-title">
-            <h3 id="no-rescue-high-scores-title">\uAD6C\uC81C \uD78C\uD2B8 \uC5C6\uC774 (\uCD94\uB860 \uD78C\uD2B8 \uD5C8\uC6A9)</h3>
+            <h3 id="no-rescue-high-scores-title" data-i18n="highScores.noRescueTitle">\uAD6C\uC81C \uD78C\uD2B8 \uC5C6\uC774 (\uCD94\uB860 \uD78C\uD2B8 \uD5C8\uC6A9)</h3>
             <ol class="high-score-list" id="no-rescue-high-score-list"></ol>
           </section>
           <section class="high-score-track" aria-labelledby="rescue-high-scores-title">
-            <h3 id="rescue-high-scores-title">\uAD6C\uC81C \uD78C\uD2B8 \uC0AC\uC6A9</h3>
+            <h3 id="rescue-high-scores-title" data-i18n="highScores.rescueTitle">\uAD6C\uC81C \uD78C\uD2B8 \uC0AC\uC6A9</h3>
             <ol class="high-score-list" id="rescue-high-score-list"></ol>
           </section>
         </div>
@@ -2979,6 +3502,20 @@ button {
     </dialog>
   </div>
 `;
+  var LANGUAGE_STORAGE_KEY = "clue-by-clue.language.v1";
+  function loadLanguagePreference() {
+    try {
+      return window.localStorage.getItem(LANGUAGE_STORAGE_KEY) === "en" ? "en" : "ko";
+    } catch {
+      return "ko";
+    }
+  }
+  function saveLanguagePreference(language) {
+    try {
+      window.localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
+    } catch {
+    }
+  }
   function getLocalStorage() {
     try {
       return window.localStorage;
@@ -3004,57 +3541,72 @@ button {
   function formatEfficiency(ratio) {
     return `${(ratio * 100).toFixed(1)}%`;
   }
-  function scoreHeading(score, sort) {
-    if (sort === "threeBV") return `${score.threeBV ?? "\u2014"} 3BV`;
+  function scoreHeading(score, sort, language) {
+    if (sort === "threeBV") {
+      return translate(language, "score.headingThreeBV", { value: score.threeBV ?? "\u2014" });
+    }
     if (sort === "efficiency") {
       const efficiency = scoreEfficiency(score);
-      return `\uD6A8\uC728 ${efficiency === null ? "\u2014" : formatEfficiency(efficiency)}`;
+      return translate(language, "score.headingEfficiency", {
+        value: efficiency === null ? "\u2014" : formatEfficiency(efficiency)
+      });
     }
     return formatElapsed(score.elapsedMs);
   }
-  function describeStartReport(report) {
-    const clicks = `\uC790\uB3D9 \uD074\uB9AD ${report.autoClicks.length}\uD68C \xB7 \uC5F4\uB9B0 \uCE78 ${report.openedByAuto}`;
+  function describeStartReport(report, language) {
+    const clicks = translate(language, "auto.clicks", {
+      clicks: report.autoClicks.length,
+      opened: report.openedByAuto
+    });
     switch (report.halt.kind) {
       case "targetReached":
-        return `\uC790\uB3D9 \uC2DC\uC791: \uBAA9\uD45C \uB3C4\uB2EC \xB7 \uD655\uC815 \uC548\uC804 \uD6C4\uBCF4 ${report.halt.provenSafeCandidates}\uAC1C \xB7 ${clicks}${report.halt.analysisComplete ? "" : " \xB7 \uD0D0\uC0C9 \uC77C\uBD80 \uC644\uB8CC"}`;
+        return translate(language, "auto.report.target", {
+          safe: report.halt.provenSafeCandidates,
+          clicks,
+          partial: report.halt.analysisComplete ? "" : translate(language, "auto.partial")
+        });
       case "clickLimit":
-        return `\uC790\uB3D9 \uC2DC\uC791: \uD074\uB9AD \uC0C1\uD55C \xB7 \uD655\uC815 \uC548\uC804 \uD6C4\uBCF4 ${report.halt.provenSafeCandidates}\uAC1C \xB7 ${clicks}${report.halt.analysisComplete ? "" : " \xB7 \uD0D0\uC0C9 \uBBF8\uC644\uB8CC(\uBAA9\uD45C \uBBF8\uD655\uC778)"}`;
+        return translate(language, "auto.report.limit", {
+          safe: report.halt.provenSafeCandidates,
+          clicks,
+          partial: report.halt.analysisComplete ? "" : translate(language, "auto.goalUnverified")
+        });
       case "autoCleared":
-        return `\uC790\uB3D9 \uC2DC\uC791: \uBAA8\uB4E0 \uC548\uC804 \uCE78 \uC790\uB3D9 \uACF5\uAC1C \xB7 ${clicks} \xB7 \uAE30\uB85D \uC5C6\uC74C`;
+        return translate(language, "auto.report.cleared", { clicks });
       case "analysisUnavailable":
-        return `\uC790\uB3D9 \uC2DC\uC791: \uBD84\uC11D \uBD88\uAC00 \xB7 ${clicks}`;
+        return translate(language, "auto.report.unavailable", { clicks });
     }
   }
-  function statusLabel(game) {
+  function statusLabel(game, language) {
     switch (game.status.kind) {
       case "awaitingFirstReveal":
-        return "\uCCAB \uACF5\uAC1C \uB300\uAE30";
+        return translate(language, "status.awaitingFirst");
       case "preparingAutoStart":
-        return "\uC790\uB3D9 \uC2DC\uC791 \uC900\uBE44";
+        return translate(language, "status.autoPreparing");
       case "playing":
-        return "\uC9C4\uD589 \uC911";
+        return translate(language, "status.playing");
       case "won":
-        return "\uC2B9\uB9AC";
+        return translate(language, "status.won");
       case "lost":
-        return "\uD328\uBC30";
+        return translate(language, "status.lost");
       case "autoCleared":
-        return "\uC790\uB3D9 \uC644\uC8FC";
+        return translate(language, "status.autoCleared");
     }
   }
-  function guidanceFor(game) {
+  function guidanceFor(game, language) {
     switch (game.status.kind) {
       case "awaitingFirstReveal":
-        return "\uD074\uB798\uC2DD \uBAA8\uB4DC\uC785\uB2C8\uB2E4. \uC544\uBB34 \uB2EB\uD78C \uCE78\uC774\uB098 \uC5F4\uBA74 \uADF8 \uCE78\uC774 \uC548\uC804\uD55C \uBCF4\uB4DC\uAC00 \uC0DD\uC131\uB429\uB2C8\uB2E4. \uCCAB \uACF5\uAC1C \uC804\uC5D0\uB294 \uAE43\uBC1C \uBAA8\uB4DC\uC640 \uD78C\uD2B8\uB97C \uC0AC\uC6A9\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.";
+        return translate(language, "hint.classicFirst");
       case "preparingAutoStart":
-        return "\uACE0\uC815\uB41C \uBCF4\uB4DC\uC5D0\uC11C \uC790\uB3D9 \uACF5\uAC1C\uB97C \uC900\uBE44\uD558\uACE0 \uC788\uC2B5\uB2C8\uB2E4.";
+        return translate(language, "guidance.preparing");
       case "playing":
-        return "\uC9C4\uD589 \uC911\uC785\uB2C8\uB2E4. \uC5F4\uB9B0 \uC22B\uC790\uC640 \uB0A8\uC740 \uC9C0\uB8B0 \uCD94\uC815\uCE58\uB97C \uCC38\uACE0\uD558\uC138\uC694.";
+        return translate(language, "guidance.playing");
       case "won":
-        return "\uC2B9\uB9AC\uD588\uC2B5\uB2C8\uB2E4. \uC0C8 \uAC8C\uC784\uC744 \uC2DC\uC791\uD558\uAC70\uB098 \uAE30\uB85D\uC744 \uD655\uC778\uD558\uC138\uC694.";
+        return translate(language, "guidance.won");
       case "lost":
-        return "\uC9C0\uB8B0\uB97C \uC5F4\uC5C8\uC2B5\uB2C8\uB2E4. \uC0C8 \uAC8C\uC784\uC744 \uC2DC\uC791\uD558\uC138\uC694.";
+        return translate(language, "guidance.lost");
       case "autoCleared":
-        return "\uC790\uB3D9 \uC2DC\uC791\uC774 \uBAA8\uB4E0 \uC548\uC804 \uCE78\uC744 \uC5F4\uC5C8\uC2B5\uB2C8\uB2E4. \uC0C8 \uAC8C\uC784\uC744 \uC2DC\uC791\uD558\uAC70\uB098 \uC790\uB3D9 \uC2DC\uC791\uC744 \uB044\uC138\uC694.";
+        return translate(language, "guidance.cleared");
     }
   }
   function mountMinesweeper(root2) {
