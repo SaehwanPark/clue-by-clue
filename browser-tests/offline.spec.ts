@@ -2,6 +2,13 @@ import { expect, test } from "@playwright/test";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
+function embeddedWavSampleRate(source: string | undefined): number {
+  if (source === undefined || !source.startsWith("data:audio/wav;base64,")) {
+    throw new Error("expected an embedded WAV data URL");
+  }
+  return Buffer.from(source.slice("data:audio/wav;base64,".length), "base64").readUInt32LE(24);
+}
+
 test("offline artifact runs auto-start and Worker-backed hints without leaking truth", async ({ page }) => {
   const pageErrors: string[] = [];
   const consoleErrors: string[] = [];
@@ -564,6 +571,10 @@ test("maps tile actions and outcomes to stable, distinct sounds", async ({ page 
   expect(lossCue).toBeDefined();
   expect(victoryCue).toBeDefined();
   expect(new Set([revealCue, flagCue, lossCue, victoryCue]).size).toBe(4);
+  // Reinterpreting the original 44.1 kHz sample data at 75% of its rate lowers pitch by about five semitones.
+  expect(embeddedWavSampleRate(revealCue)).toBe(33_075);
+  expect(embeddedWavSampleRate(flagCue)).toBe(33_075);
+  expect(embeddedWavSampleRate(lossCue)).toBe(44_100);
 });
 
 test("explains deduced hints below the board without covering the cells", async ({ page }) => {

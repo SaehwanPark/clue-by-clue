@@ -2,8 +2,9 @@
 
 All samples are embedded in the offline HTML and released under CC0:
 
-- `kenney-toggle-001.wav` — flag mark/unmark, from Kenney's [Interface Sounds](https://kenney.nl/assets/interface-sounds).
-- `kenney-open-001.wav` — tile reveal, from Kenney's [Interface Sounds](https://kenney.nl/assets/interface-sounds).
+- `kenney-toggle-001-low.wav` — flag mark/unmark, derived from `kenney-toggle-001.wav` with its sample rate lowered to 75% to make the cue less fatiguing over repeated play.
+- `kenney-open-001-low.wav` — tile reveal, derived from `kenney-open-001.wav` with its sample rate lowered to 75% for the same reason.
+- `kenney-toggle-001.wav` and `kenney-open-001.wav` are the original samples from Kenney's [Interface Sounds](https://kenney.nl/assets/interface-sounds).
 - `kenney-explosion-crunch-001.wav` — loss, the “Explosion Crunch 2” sample from Kenney's [Sci-Fi Sounds](https://kenney.nl/assets/sci-fi-sounds), converted to WAV for browser compatibility.
 - `kenney-confirmation-004.wav` — victory, from Kenney's [Interface Sounds](https://kenney.nl/assets/interface-sounds).
 
