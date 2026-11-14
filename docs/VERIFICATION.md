@@ -6,7 +6,7 @@
 - `npm test` — pass (13 files, 119 tests).
 - `npm run benchmark:solver` — pass; 144 deterministic snapshots measured (see the issue #6
   results below).
-- `npm run build` — pass; generated `dist/minesweeper.html` (445,363 bytes). No external URLs,
+- `npm run build` — pass; generated `dist/minesweeper.html` (445,387 bytes). No external URLs,
   script/style references, or imports were found in the artifact.
 - `npm run test:browser` — pass (12 Playwright smoke tests) against the generated artifact opened
   directly from `file://` with the Playwright-managed Chromium build.
@@ -26,6 +26,16 @@ with run statistics, a non-covering deduced-hint explanation with highlighted cl
 Korean-default/English UI and saved language preference, no external requests, and no page or
 console errors.
 
+## Issue #16 verification
+
+- The flag and reveal WAVs reuse the original sample data at 33,075 Hz, 75% of the 44,100 Hz
+  source rate (about five semitones lower); the loss and victory cues remain unchanged.
+- The browser regression opens the built artifact through `file://`, confirms the flag/reveal cues
+  have the lower WAV sample rate, checks the loss cue remains at 44,100 Hz, and verifies all four
+  event sounds play natively.
+- `package.json`, `package-lock.json`, `CHANGELOG.md`, and the release specs identify version
+  `v0.3.0`; the release artifact is checked in as `dist/minesweeper.html`.
+
 ## Issue #12 verification
 
 - Efficiency calculations and high-score sorting retain values for deduced- and rescue-assisted wins.
@@ -43,7 +53,7 @@ console errors.
   tests confirm all four CC0 WAV cues play and each event always selects its fixed, distinct source;
   the mapping regression also checks a success dialog includes the current game's statistics.
   Kenney Interface and Sci-Fi Sounds provenance/license notes are in `src/assets/README.md`.
-- `npm run typecheck`, `npm test` (13 files, 119 tests), `npm run build` (445,363-byte single HTML),
+- `npm run typecheck`, `npm test` (13 files, 119 tests), `npm run build` (445,387-byte single HTML),
   and `npm run test:browser` (12 tests) pass. Playwright 1.65.0 / Chromium 158.0.8127.18 on Node
   26.13.1 and npm 12.2.2; Firefox is unavailable in this environment.
 
@@ -111,7 +121,7 @@ No budget or solver strategy change was made from this limited sample.
 
 ## Browser environment
 
-- Playwright 1.65.0, Node.js 26.5.0, npm 12.2.2.
+- Playwright 1.65.0, Node.js 26.13.1, npm 12.2.2.
 - Headless Chromium revision 1254, Chrome for Testing 158.0.8127.18, on macOS arm64.
 - Firefox was not installed, so cross-browser behavior is not verified here.
 - Portable victory-record JSON import/export and replay are not implemented in `v0.2.0`, so their

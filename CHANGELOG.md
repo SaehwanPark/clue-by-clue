@@ -5,6 +5,8 @@ semantic versioning for rules, metrics, generator, and solver contracts.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-14
+
 ### Added
 
 - Added a Korean-default language selector with a remembered English option. Game controls, settings,
@@ -17,6 +19,8 @@ semantic versioning for rules, metrics, generator, and solver contracts.
 
 ### Changed
 
+- Lowered the flag and tile-reveal cues to 75% of their original sample rate (about five semitones),
+  making these repeated sounds less fatiguing; loss and victory cues are unchanged.
 - Efficiency now displays the correct 3BV-per-input percentage for timed human wins even when
   deduced or rescue hints were used; hint counts remain visible beside the score.
 
