@@ -3,14 +3,15 @@
 All notable changes are recorded here. The format follows Keep a Changelog and the project uses
 semantic versioning for rules, metrics, generator, and solver contracts.
 
-## [Unreleased] — GitHub issue #12
+## [Unreleased]
 
 ### Added
 
 - Added a Korean-default language selector with a remembered English option. Game controls, settings,
   status and accessibility text, hints, results, and high-score views follow the selected language.
-- Added quiet rotating tile-click samples from Kenney's CC0 Interface Sounds pack, embedded in the
-  single-file build, with an in-game sound toggle and bundled license/source notes.
+- Added fixed, event-specific CC0 sound cues for flagging, tile reveals, mine explosions, and
+  victories. The samples are embedded in the single-file build and controlled by the sound toggle.
+- Added a congratulatory victory dialog with statistics for the completed game.
 - Added a non-modal explanation panel for deduced hints. It distinguishes complete enumeration from
   propagation proofs, lists nearby public clues, highlights related cells, and stays below the board.
 

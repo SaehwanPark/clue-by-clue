@@ -42,6 +42,8 @@ const messages = {
   },
   "hintExplanation.title": { ko: "이 칸은 왜 안전한가요?", en: "Why is this tile safe?" },
   "button.close": { ko: "닫기", en: "Close" },
+  "victory.title": { ko: "🎉 축하합니다!", en: "🎉 Congratulations!" },
+  "victory.message": { ko: "이번 플레이 통계입니다.", en: "Here are your stats for this game." },
   "result.win": { ko: "승리", en: "Victory" },
   "result.loss": { ko: "패배", en: "Defeat" },
   "result.autoCleared": { ko: "자동 완주", en: "Auto-cleared" },
