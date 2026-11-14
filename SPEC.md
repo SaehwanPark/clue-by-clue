@@ -7,7 +7,7 @@ acceptance matrix live in `docs/minesweeper-implementation-spec.md`.
 
 The initial release is `v0.1.0`. Small fixes increment the patch by `0.0.1` (for example,
 `v0.1.1`); substantial changes to the game experience increment the minor by `0.1.0` (for example,
-`v0.2.0`); a major release or compatibility change uses `1.0.0`. Keep the package version,
+`v0.3.0`); a major release or compatibility change uses `1.0.0`. Keep the package version,
 changelog, Git tag, and GitHub release aligned.
 
 ## Outcome
@@ -56,13 +56,16 @@ auto-start rules:
   with an opaque overlay so pause cannot be used to study the position. Paused intervals are
   excluded from elapsed time and are not counted as player inputs.
 
-## Issue #12 additions (unreleased)
+## Released v0.3.0 — GitHub issues #12, #15, and #16
+
+`v0.3.0` packages the post-`v0.2.0` gameplay polish and sound updates without changing board rules,
+hint proofs, or record formats:
 
 - Korean is the clean-install default; an English option updates all player-facing controls, status,
   hints, accessibility labels, and high-score views. The selected language is remembered locally.
 - Flagging, revealing, mine-loss, and victory events each use a fixed, mood-appropriate CC0 sound
-  embedded in the offline artifact. Sound can be turned off in-game. Number tiles 1–8 have distinct
-  colors in addition to their labels.
+  embedded in the offline artifact. Flag and reveal cues are lowered by five semitones; sound can
+  be turned off in-game. Number tiles 1–8 have distinct colors in addition to their labels.
 - A deduced hint opens a non-modal explanation below the board. It explains whether the proof came
   from a complete solve or constraint propagation, shows adjacent revealed clues, and highlights
   the selected tile and those clues without covering the board.
@@ -70,7 +73,7 @@ auto-start rules:
   `3BV / inputs` (auto-start uses remaining 3BV at handoff). Input and hint counts remain visible
   beside the result so assistance context is explicit.
 
-## Victory summary (unreleased)
+### Victory summary
 
 A human win opens a congratulatory modal with the current game's elapsed time, inputs, hints, 3BV,
 efficiency when defined, mine review, and board configuration. The same results remain available in
