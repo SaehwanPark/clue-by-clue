@@ -38,6 +38,43 @@ or network access.
 - Automatic start is not a no-guess guarantee. A no-guess generator remains deferred until generation cost and bounded stop behavior are measured.
 - `npm run benchmark:solver` measures exact-solver completion and eligible partial proofs on fixed-seed expert and 1,200-cell board snapshots. Results and sampling limits are recorded in `docs/VERIFICATION.md`; no solver budget change was warranted by this sample.
 
+## Active target — GitHub issue #8 feedback
+
+`v0.1.1` is a patch release that fixes the following without changing game rules:
+
+- High-score loading accepts every finite non-negative `elapsedMs` value, including the fractional
+  milliseconds produced by `performance.now()`. A single stored fractional score must not invalidate
+  the whole score document.
+- The development dependency graph uses one esbuild version compatible with Vite, so a clean
+  `npm ci` installs without extra flags and `npm run build` regenerates `dist/minesweeper.html`.
+  CI runs the same sequence from installation to the single-file build.
+- Narrow screens keep a readable minimum cell size of 24 CSS px. Larger boards scroll inside the
+  board region instead of shrinking cells below that floor.
+- Flag mode is disabled until a classic board has received its first reveal. This matches the
+  existing rule that flags and hints are unavailable before that reveal, and avoids a control that
+  says flag mode is on while taps still open cells.
+- The release scope below states which specification items ship in `v0.1.1` and which are deferred.
+  The canonical specification remains the target contract.
+
+### Release scope and deferred MVP items
+
+The shipped `v0.1.1` artifact contains the local high-score list ranked by elapsed time and hint
+usage, together with the board, auto-start, hint, and Worker behavior already delivered in
+`v0.1.0`. The following MVP specification items are explicitly not connected yet:
+
+- 3BV, remaining 3BV, efficiency, and 3BV/s metrics.
+- Post-game baseline logical analysis and per-cell diagnostics.
+- Portable victory-record JSON import/export.
+- Replay from the same seed and start descriptor.
+
+Planned order:
+
+- `v0.2.0` — replay the same board and handoff state, then portable victory-record JSON
+  import/export. Replay reproduces the board and start state; it never reruns auto-start search.
+  Work starts by separating score UI and game-progress orchestration from `ui/app.ts`.
+- A later feature release — 3BV/efficiency and post-game logical analysis, after replay and
+  portable records establish the record and version contracts they depend on.
+
 ## Non-goals
 
 Servers, accounts, leaderboards, online sharing, guess-free generation, probability display,
