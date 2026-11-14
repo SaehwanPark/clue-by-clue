@@ -56,6 +56,45 @@ describe("local high scores", () => {
     });
   });
 
+  it("loads fractional elapsed times together with integer scores", () => {
+    const integer = highScore(3000, "2026-01-01T00:00:00.000Z");
+    const fractional = {
+      ...highScore(372.70000000000005, "2026-01-02T00:00:00.000Z"),
+      width: 9,
+      height: 9,
+      mines: 10,
+    };
+    const stored = memoryStorage(JSON.stringify({ schemaVersion: 1, scores: [integer, fractional] }));
+
+    expect(loadHighScores(stored.storage)).toEqual({
+      available: true,
+      scores: [fractional, integer],
+    });
+  });
+
+  it("keeps fractional elapsed times through a save and load round trip", () => {
+    const stored = memoryStorage();
+    const fractional = highScore(372.70000000000005, "2026-01-02T00:00:00.000Z");
+
+    expect(saveHighScores(stored.storage, [fractional])).toBe(true);
+    expect(loadHighScores(stored.storage)).toEqual({
+      available: true,
+      scores: [fractional],
+    });
+  });
+
+  it("still rejects negative or non-finite elapsed times", () => {
+    const negative = { ...highScore(1, "2026-01-01T00:00:00.000Z"), elapsedMs: -0.5 };
+    const nonFinite = { ...highScore(1, "2026-01-01T00:00:00.000Z"), elapsedMs: null };
+
+    expect(
+      loadHighScores(memoryStorage(JSON.stringify({ schemaVersion: 1, scores: [negative] })).storage),
+    ).toEqual({ available: true, scores: [] });
+    expect(
+      loadHighScores(memoryStorage(JSON.stringify({ schemaVersion: 1, scores: [nonFinite] })).storage),
+    ).toEqual({ available: true, scores: [] });
+  });
+
   it("keeps rescue-assisted wins and each board configuration in separate ranking tracks", () => {
     const noRescue = Array.from({ length: HIGH_SCORE_LIMIT + 5 }, (_, index) =>
       highScore(100 + index, new Date(Date.UTC(2026, 0, 1, 0, 0, index)).toISOString()),
