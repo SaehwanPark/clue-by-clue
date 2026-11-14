@@ -3,6 +3,29 @@
 All notable changes are recorded here. The format follows Keep a Changelog and the project uses
 semantic versioning for rules, metrics, generator, and solver contracts.
 
+## [0.1.1] - 2026-11-14
+
+### Fixed
+
+- Local high-score documents now accept finite non-negative fractional `elapsedMs` values produced
+  by the monotonic clock. A single fractional win no longer invalidates the whole score list on
+  reload. Counters remain integer-only.
+- Updated esbuild to 0.28.x so the root dependency and Vite's requirement resolve to one version.
+  A clean `npm ci` now works without legacy-peer-deps or other flags, and a GitHub Actions job runs
+  `npm ci`, typecheck, tests, and the single-file build.
+- Narrow viewports keep board cells at least 24 CSS px and scroll the board region horizontally
+  instead of shrinking cells and numbers to unreadable sizes.
+- Flag mode is disabled outside active play, is reset when a new game starts, and cannot be enabled
+  before the classic first reveal.
+- Added a browser regression that saves a multi-input victory with a fractional elapsed time and
+  verifies it survives a reload.
+
+### Changed
+
+- Recorded the shipped `v0.1.1` scope and deferred MVP items in `SPEC.md` and the implementation
+  specification. Replay and portable victory records are planned for `v0.2.0`; 3BV/efficiency and
+  post-game logical analysis follow a later feature release.
+
 ## [0.1.0] - 2026-11-14
 
 ### Added

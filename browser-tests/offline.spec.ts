@@ -44,20 +44,47 @@ test("offline artifact runs auto-start and Worker-backed hints without leaking t
   await expect(page.locator("#click-limit")).toHaveValue("20");
   await page.setViewportSize({ width: 390, height: 844 });
   await expect.poll(() =>
-    page.locator("#board-scroll").evaluate((element) => element.scrollWidth <= element.clientWidth),
-  ).toBe(true);
+    page.locator(".cell").first().evaluate((element) => element.getBoundingClientRect().width),
+  ).toBeGreaterThanOrEqual(24);
+  const mobileLayout = await page.locator("#board-scroll").evaluate((element) => {
+    const cell = element.querySelector<HTMLElement>(".cell");
+    return {
+      scrollWidth: element.scrollWidth,
+      clientWidth: element.clientWidth,
+      documentWidth: document.documentElement.scrollWidth,
+      viewportWidth: window.innerWidth,
+      cellFont: cell === null ? 0 : Number.parseFloat(getComputedStyle(cell).fontSize),
+    };
+  });
+  expect(mobileLayout.scrollWidth).toBeGreaterThan(mobileLayout.clientWidth);
+  expect(mobileLayout.documentWidth).toBeLessThanOrEqual(mobileLayout.viewportWidth);
+  expect(mobileLayout.cellFont).toBeGreaterThanOrEqual(12);
+  await page.setViewportSize({ width: 1280, height: 900 });
   await page.waitForTimeout(250);
   await expect(page.locator("#timer-value")).toHaveText("00:00.0");
   await expect.poll(() => workerUrls.length).toBeGreaterThan(0);
   await expect(page.locator('.cell.closed[aria-label*="지뢰"]')).toHaveCount(0);
   await expect(page.locator(".cell.mine")).toHaveCount(0);
 
-  // Hints do not start the timer before the player makes a board move.
+  // Hints do not start the timer before the player makes a board move. The random expert board
+  // may exhaust the solver budget, so wait for the request to settle without requiring a proof.
   await page.locator("#hint-button").click();
-  await expect(page.locator("#status-line")).toContainText(/추론 힌트:|구제 힌트:/, {
-    timeout: 30_000,
-  });
+  await expect.poll(async () => {
+    const button = page.locator("#hint-button");
+    return (await button.isEnabled()) && (await button.textContent()) === "힌트";
+  }, { timeout: 30_000 }).toBe(true);
   await expect(page.locator("#timer-value")).toHaveText("00:00.0");
+
+  // Switch to a tiny classic board so the remaining Worker race and reveal checks are deterministic.
+  await page.locator("#difficulty").selectOption("custom");
+  await page.locator("#custom-width").fill("3");
+  await page.locator("#custom-height").fill("3");
+  await page.locator("#custom-mines").fill("1");
+  await page.locator("#auto-start-enabled").uncheck();
+  await page.locator("#new-game").click();
+  await expect(page.locator("#status-value")).toHaveText("첫 공개 대기");
+  await page.locator(".cell").nth(4).click();
+  await expect(page.locator("#status-value")).toHaveText("진행 중");
 
   // Start a hint and change the board in the same task. The late Worker response must not apply.
   await page.evaluate(() => {
@@ -85,6 +112,125 @@ test("offline artifact runs auto-start and Worker-backed hints without leaking t
   expect(externalRequests).toEqual([]);
   expect(pageErrors).toEqual([]);
   expect(consoleErrors).toEqual([]);
+});
+
+test("keeps mobile cells readable and enables flag mode only during play", async ({ page }) => {
+  await page.goto(pathToFileURL(resolve("dist/minesweeper.html")).href);
+  await expect(page.locator("#auto-start-report")).toContainText("자동 시작:", { timeout: 30_000 });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(() =>
+    page.locator(".cell").first().evaluate((element) => element.getBoundingClientRect().width),
+  ).toBeGreaterThanOrEqual(24);
+  const mobileLayout = await page.locator("#board-scroll").evaluate((element) => {
+    const cell = element.querySelector<HTMLElement>(".cell");
+    return {
+      scrollWidth: element.scrollWidth,
+      clientWidth: element.clientWidth,
+      documentWidth: document.documentElement.scrollWidth,
+      viewportWidth: window.innerWidth,
+      cellFont: cell === null ? 0 : Number.parseFloat(getComputedStyle(cell).fontSize),
+    };
+  });
+  expect(mobileLayout.scrollWidth).toBeGreaterThan(mobileLayout.clientWidth);
+  expect(mobileLayout.documentWidth).toBeLessThanOrEqual(mobileLayout.viewportWidth);
+  expect(mobileLayout.cellFont).toBeGreaterThanOrEqual(12);
+
+  // The auto-start handoff leaves the board playable, so flag mode is available.
+  await expect(page.locator("#flag-button")).toBeEnabled();
+  await page.locator("#flag-button").click();
+  await expect(page.locator("#flag-button")).toHaveAttribute("aria-pressed", "true");
+
+  // A new classic game has no first reveal yet: flag mode must be off and disabled.
+  await page.locator("#difficulty").selectOption("custom");
+  await page.locator("#custom-width").fill("3");
+  await page.locator("#custom-height").fill("3");
+  await page.locator("#custom-mines").fill("1");
+  await page.locator("#auto-start-enabled").uncheck();
+  await page.locator("#new-game").click();
+  await expect(page.locator("#status-value")).toHaveText("첫 공개 대기");
+  await expect(page.locator("#flag-button")).toBeDisabled();
+  await expect(page.locator("#flag-button")).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator("#flag-button")).toHaveText("깃발 모드: 끔");
+
+  // The first reveal opens play; only then may the flag-mode control be used.
+  await page.locator(".cell").nth(4).click();
+  await expect(page.locator("#status-value")).toHaveText("진행 중");
+  await expect(page.locator("#flag-button")).toBeEnabled();
+  await expect(page.locator("#flag-button")).toHaveAttribute("aria-pressed", "false");
+});
+
+test("persists a multi-input win with fractional elapsed time across reload", async ({ page }) => {
+  // Chromium timestamps are fractional. Force a fractional sequence so this regression still
+  // exercises the old integer-only validator on platforms with a coarser clock.
+  await page.addInitScript(() => {
+    let tick = 0;
+    Object.defineProperty(performance, "now", {
+      configurable: true,
+      value: () => {
+        tick += 1;
+        return 1_000.37 + tick * 123.4567;
+      },
+    });
+  });
+  await page.goto(pathToFileURL(resolve("dist/minesweeper.html")).href);
+  await expect(page.locator("#auto-start-report")).toContainText("자동 시작:", { timeout: 30_000 });
+
+  await page.locator("#difficulty").selectOption("custom");
+  await page.locator("#custom-width").fill("3");
+  await page.locator("#custom-height").fill("3");
+  await page.locator("#custom-mines").fill("1");
+  await page.locator("#auto-start-enabled").uncheck();
+  await page.locator("#new-game").click();
+  await expect(page.locator("#status-value")).toHaveText("첫 공개 대기");
+
+  // The center of a 3x3 board with one mine is always safe and always has one adjacent mine, so
+  // the first reveal cannot finish the game. Two flag inputs then make this a real multi-input win.
+  await page.locator(".cell").nth(4).click();
+  await expect(page.locator("#status-value")).toHaveText("진행 중");
+  await page.locator(".cell.closed").first().click({ button: "right" });
+  await expect(page.locator(".cell.flagged")).toHaveCount(1);
+  await page.locator(".cell.flagged").first().click({ button: "right" });
+  await expect(page.locator(".cell.flagged")).toHaveCount(0);
+
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    if ((await page.locator("#result-title").textContent()) === "승리") break;
+    await expect(page.locator("#hint-button")).toBeEnabled();
+    await page.locator("#hint-button").click();
+    await expect.poll(async () => {
+      const title = await page.locator("#result-title").textContent();
+      const button = page.locator("#hint-button");
+      return title === "승리" || ((await button.isEnabled()) && (await button.textContent()) === "힌트");
+    }).toBe(true);
+  }
+  await expect(page.locator("#result-title")).toHaveText("승리");
+  await expect.poll(() => page.locator("#timer-value").textContent()).not.toBe("00:00.0");
+
+  await page.locator("#high-scores-button").click();
+  const storageStatus = await page.locator("#high-score-storage-status").textContent();
+  expect(storageStatus).toContain("보드 크기");
+  await page.locator("#high-scores-close").click();
+
+  const stored = await page.evaluate(() => {
+    const raw = localStorage.getItem("shp-minesweeper.high-scores.v1");
+    return raw === null ? null : JSON.parse(raw);
+  });
+  expect(stored).not.toBeNull();
+  const scores = (stored as { scores: Array<{ elapsedMs: number; width: number }> }).scores;
+  expect(scores).toHaveLength(1);
+  expect(scores[0]?.width).toBe(3);
+  expect(scores[0]?.elapsedMs).toBeGreaterThan(0);
+  expect(Number.isInteger(scores[0]?.elapsedMs)).toBe(false);
+
+  await page.reload();
+  await expect(page.locator("#auto-start-report")).toContainText("자동 시작:", { timeout: 30_000 });
+  await page.locator("#high-scores-button").click();
+  await expect(page.locator("#high-scores-dialog")).toBeVisible();
+  await expect(
+    page.locator("#no-rescue-high-score-list li, #rescue-high-score-list li").filter({
+      hasText: "3×3 · 지뢰 1 · 클래식",
+    }),
+  ).toHaveCount(1);
 });
 
 test("shows local high scores after a human victory", async ({ page }) => {

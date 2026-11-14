@@ -32,6 +32,7 @@ export function highScoreConfigKey(config: HighScoreBoardConfig): string {
 
 export interface HighScore {
   readonly wonAt: string;
+  /** Fractional milliseconds are valid: the value comes from a monotonic clock. */
   readonly elapsedMs: number;
   readonly width: number;
   readonly height: number;
@@ -133,7 +134,7 @@ function isHighScore(value: unknown): value is HighScore {
   return (
     typeof score.wonAt === "string" &&
     Number.isFinite(Date.parse(score.wonAt)) &&
-    isNonNegativeInteger(score.elapsedMs) &&
+    isNonNegativeFinite(score.elapsedMs) &&
     isPositiveInteger(score.width) &&
     score.width <= 40 &&
     isPositiveInteger(score.height) &&
@@ -168,4 +169,10 @@ function isPositiveInteger(value: unknown): value is number {
 
 function isNonNegativeInteger(value: unknown): value is number {
   return Number.isSafeInteger(value) && typeof value === "number" && value >= 0;
+}
+
+// The monotonic clock produces fractional milliseconds. Stored scores must accept them so one
+// fractional win cannot make the whole document fail validation after a reload.
+function isNonNegativeFinite(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0;
 }
