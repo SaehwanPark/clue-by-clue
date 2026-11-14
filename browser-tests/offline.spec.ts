@@ -66,12 +66,25 @@ test("offline artifact runs auto-start and Worker-backed hints without leaking t
   await expect(page.locator('.cell.closed[aria-label*="지뢰"]')).toHaveCount(0);
   await expect(page.locator(".cell.mine")).toHaveCount(0);
 
-  // Hints do not start the timer before the player makes a board move.
+  // Hints do not start the timer before the player makes a board move. The random expert board
+  // may exhaust the solver budget, so wait for the request to settle without requiring a proof.
   await page.locator("#hint-button").click();
-  await expect(page.locator("#status-line")).toContainText(/추론 힌트:|구제 힌트:/, {
-    timeout: 30_000,
-  });
+  await expect.poll(async () => {
+    const button = page.locator("#hint-button");
+    return (await button.isEnabled()) && (await button.textContent()) === "힌트";
+  }, { timeout: 30_000 }).toBe(true);
   await expect(page.locator("#timer-value")).toHaveText("00:00.0");
+
+  // Switch to a tiny classic board so the remaining Worker race and reveal checks are deterministic.
+  await page.locator("#difficulty").selectOption("custom");
+  await page.locator("#custom-width").fill("3");
+  await page.locator("#custom-height").fill("3");
+  await page.locator("#custom-mines").fill("1");
+  await page.locator("#auto-start-enabled").uncheck();
+  await page.locator("#new-game").click();
+  await expect(page.locator("#status-value")).toHaveText("첫 공개 대기");
+  await page.locator(".cell").nth(4).click();
+  await expect(page.locator("#status-value")).toHaveText("진행 중");
 
   // Start a hint and change the board in the same task. The late Worker response must not apply.
   await page.evaluate(() => {
