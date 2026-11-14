@@ -50,9 +50,9 @@ or network access.
   CI runs the same sequence from installation to the single-file build.
 - Narrow screens keep a readable minimum cell size of 24 CSS px. Larger boards scroll inside the
   board region instead of shrinking cells below that floor.
-- Flag mode is disabled until a classic board has received its first reveal. This matches the
-  existing rule that flags and hints are unavailable before that reveal, and avoids a control that
-  says flag mode is on while taps still open cells.
+- Flag mode is disabled outside active play, including before a classic board has received its
+  first reveal. This matches the existing rule that flags and hints are unavailable before that
+  reveal, and avoids a control that says flag mode is on while taps still open cells.
 - The release scope below states which specification items ship in `v0.1.1` and which are deferred.
   The canonical specification remains the target contract.
 

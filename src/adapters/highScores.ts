@@ -32,6 +32,7 @@ export function highScoreConfigKey(config: HighScoreBoardConfig): string {
 
 export interface HighScore {
   readonly wonAt: string;
+  /** Fractional milliseconds are valid: the value comes from a monotonic clock. */
   readonly elapsedMs: number;
   readonly width: number;
   readonly height: number;

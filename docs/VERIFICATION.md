@@ -6,7 +6,7 @@
 - `npm test` — pass (11 files, 101 tests).
 - `npm run benchmark:solver` — pass; 144 deterministic snapshots measured (see the issue #6
   results below).
-- `npm run build` — pass; generated `dist/minesweeper.html` (131,811 bytes). No external URLs,
+- `npm run build` — pass; generated `dist/minesweeper.html` (131,779 bytes). No external URLs,
   script/style references, or imports were found in the artifact.
 - `npm run test:browser` — pass (5 Playwright smoke tests) against the generated artifact opened
   directly from `file://` with the Playwright-managed Chromium build.
@@ -36,9 +36,9 @@ hint-only untimed victory, no external requests, and no page or console errors.
   overflow horizontally.
 - Flag mode is disabled before the first reveal in a classic game, resets to off when a new game
   starts, and becomes enabled once the game is in the `playing` state.
-- `npm ci` and `npm run build` were rerun after updating the lockfile. GitHub Actions run
-  `43535932359` on PR #9 passed the workflow sequence on Node 24: `npm ci` without flags,
-  typecheck, 101 tests, build, and artifact upload.
+- `npm ci` and `npm run build` were rerun after updating the lockfile. The GitHub Actions CI runs
+  on PR #9 passed the workflow sequence on Node 24: `npm ci` without flags, typecheck, 101 tests,
+  build, and artifact upload.
 - 3BV/efficiency, post-game logical analysis, portable victory-record JSON import/export, and replay
   from the same start descriptor are not implemented in `v0.1.1`. Their planned order is recorded in
   `SPEC.md`; `v0.2.0` targets replay and portable records first.
