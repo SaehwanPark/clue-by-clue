@@ -1,6 +1,7 @@
 # Audio cues
 
-All samples are embedded in the offline HTML and released under CC0:
+The four gameplay cues are embedded in the offline HTML and released under CC0. Original source
+WAVs are retained in this directory for provenance and reproducibility; they are not bundled.
 
 - `kenney-toggle-001-low.wav` — flag mark/unmark, derived from `kenney-toggle-001.wav` with its
   sample rate lowered to 75% to make the cue less fatiguing over repeated play.
