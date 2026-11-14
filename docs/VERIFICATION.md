@@ -6,9 +6,9 @@
 - `npm test` — pass (13 files, 119 tests).
 - `npm run benchmark:solver` — pass; 144 deterministic snapshots measured (see the issue #6
   results below).
-- `npm run build` — pass; generated `dist/minesweeper.html` (188,114 bytes). No external URLs,
+- `npm run build` — pass; generated `dist/minesweeper.html` (188,299 bytes). No external URLs,
   script/style references, or imports were found in the artifact.
-- `npm run test:browser` — pass (10 Playwright smoke tests) against the generated artifact opened
+- `npm run test:browser` — pass (11 Playwright smoke tests) against the generated artifact opened
   directly from `file://` with the Playwright-managed Chromium build.
 - Clean install — `npm ci` without flags passed in a fresh directory with npm 11.21.2 and npm
   12.2.2. `npm ls esbuild` resolves one 0.28.2 used by both the root build and Vite.
@@ -22,7 +22,7 @@ separate rescue/no-rescue score tracks, reload persistence, flag mode disabled b
 first reveal, a multi-input victory with fractional elapsed time surviving reload, exclusion of a
 hint-only untimed victory, distinct colors for numbers 1–8, sound playback/toggle behavior, a
 non-covering deduced-hint explanation with highlighted clues, Korean-default/English UI and saved
-language preference, no external requests, and no page or console errors.
+language preference, native playback of embedded WAV audio, no external requests, and no page or console errors.
 
 ## Issue #12 verification
 
@@ -37,11 +37,13 @@ language preference, no external requests, and no page or console errors.
   below the board, and translates when the language changes while it is open.
 - Browser coverage reads computed styles for number classes 1–8 and confirms eight distinct colors.
   This exposed and fixed a specificity bug where `.cell.open` overrode the number-color rules.
-- Audio playback is stubbed in the browser test: a reveal requests one sound, the sound toggle turns
-  off playback for later tile actions, and the single-file page makes no external requests. Kenney
-  Interface Sounds CC0 attribution/license is bundled in `src/assets/README.md`.
-- `npm run typecheck`, `npm test` (13 files, 119 tests), `npm run build` (188,114-byte single HTML),
-  and `npm run test:browser` (10 tests) pass. Playwright 1.65.0 / Chromium 158.0.8127.18 on Node
+- The control regression stubs playback to count sounds and verify mute behavior. A second browser
+  test calls Chromium's native `HTMLMediaElement.play()` with the embedded sample and checks that it
+  resolves. This caught the esbuild `audio/wave` data-URL MIME, which Chromium rejects; normalizing
+  it to `audio/wav` fixes playback. Kenney Interface Sounds CC0 attribution/license is in
+  `src/assets/README.md`.
+- `npm run typecheck`, `npm test` (13 files, 119 tests), `npm run build` (188,299-byte single HTML),
+  and `npm run test:browser` (11 tests) pass. Playwright 1.65.0 / Chromium 158.0.8127.18 on Node
   26.13.1 and npm 12.2.2; Firefox is unavailable in this environment.
 
 ## Issue #10 verification

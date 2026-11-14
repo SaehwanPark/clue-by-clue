@@ -434,6 +434,40 @@ test("switches the complete UI to English and remembers the language choice", as
   expect(visibleText.replace("한국어", "")).not.toMatch(/[가-힣]/u);
 });
 
+test("plays embedded WAV samples with a browser-supported data URL MIME type", async ({ page }) => {
+  await page.goto(pathToFileURL(resolve("dist/minesweeper.html")).href);
+  await expect(page.locator("#auto-start-report")).toContainText("자동 시작:", { timeout: 30_000 });
+  await page.evaluate(() => {
+    const debug = window as Window & { __tileAudioResult?: string; __tileAudioSource?: string };
+    const nativePlay = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () {
+      debug.__tileAudioSource = this.currentSrc || this.src;
+      return nativePlay.call(this).then(
+        () => { debug.__tileAudioResult = "played"; },
+        (error: unknown) => {
+          debug.__tileAudioResult = error instanceof Error ? error.name : String(error);
+          throw error;
+        },
+      );
+    };
+  });
+
+  await page.locator("#difficulty").selectOption("custom");
+  await page.locator("#custom-width").fill("2");
+  await page.locator("#custom-height").fill("2");
+  await page.locator("#custom-mines").fill("3");
+  await page.locator("#auto-start-enabled").uncheck();
+  await page.locator("#new-game").click();
+  await page.locator(".cell").first().click();
+  await expect.poll(() => page.evaluate(() =>
+    (window as Window & { __tileAudioResult?: string }).__tileAudioResult,
+  )).toBe("played");
+  const source = await page.evaluate(() =>
+    (window as Window & { __tileAudioSource?: string }).__tileAudioSource,
+  );
+  expect(source).toMatch(/^data:audio\/wav;base64,/);
+});
+
 test("explains deduced hints below the board without covering the cells", async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(window.crypto, "getRandomValues", {
