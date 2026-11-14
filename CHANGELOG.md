@@ -3,6 +3,29 @@
 All notable changes are recorded here. The format follows Keep a Changelog and the project uses
 semantic versioning for rules, metrics, generator, and solver contracts.
 
+## [Unreleased] — GitHub issue #12
+
+### Added
+
+- Added a Korean-default language selector with a remembered English option. Game controls, settings,
+  status and accessibility text, hints, results, and high-score views follow the selected language.
+- Added quiet rotating tile-click samples from Kenney's CC0 Interface Sounds pack, embedded in the
+  single-file build, with an in-game sound toggle and bundled license/source notes.
+- Added a non-modal explanation panel for deduced hints. It distinguishes complete enumeration from
+  propagation proofs, lists nearby public clues, highlights related cells, and stays below the board.
+
+### Changed
+
+- Efficiency now displays the correct 3BV-per-input percentage for timed human wins even when
+  deduced or rescue hints were used; hint counts remain visible beside the score.
+
+### Fixed
+
+- Corrected CSS specificity so each open number 1–8 displays its distinct color instead of the
+  generic open-cell text color.
+- Corrected the high-score/result efficiency display for hint-assisted wins so available metrics no
+  longer appear as `Efficiency —` solely because a hint was applied.
+
 ## [0.2.0] - 2026-11-14
 
 ### Added

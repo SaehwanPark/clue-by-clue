@@ -56,6 +56,19 @@ auto-start rules:
   with an opaque overlay so pause cannot be used to study the position. Paused intervals are
   excluded from elapsed time and are not counted as player inputs.
 
+## Issue #12 additions (unreleased)
+
+- Korean is the clean-install default; an English option updates all player-facing controls, status,
+  hints, accessibility labels, and high-score views. The selected language is remembered locally.
+- Tile actions use short, quiet CC0 interface sounds embedded in the offline artifact. Sound can be
+  turned off in-game. Number tiles 1–8 have distinct colors in addition to their labels.
+- A deduced hint opens a non-modal explanation below the board. It explains whether the proof came
+  from a complete solve or constraint propagation, shows adjacent revealed clues, and highlights
+  the selected tile and those clues without covering the board.
+- Efficiency percentages are calculated for every timed human win with available metrics using
+  `3BV / inputs` (auto-start uses remaining 3BV at handoff). Input and hint counts remain visible
+  beside the result so assistance context is explicit.
+
 ### Deferred MVP items
 
 The following MVP specification items are still not connected:
@@ -71,7 +84,8 @@ search.
 ## Non-goals
 
 Servers, accounts, leaderboards, online sharing, guess-free generation, probability display,
-proof explanations for every move, full action replay, and silent overwrite of arbitrary files.
+proof explanations for every move beyond the deduced-hint explanation above, full action replay, and
+silent overwrite of arbitrary files.
 
 ## Hard rules
 
@@ -80,5 +94,6 @@ proof explanations for every move, full action replay, and silent overwrite of a
 - A pending result is discarded unless `gameId`, `boardRevision`, and `requestId` still match.
 - Timers use a monotonic clock; UTC wall time is only the record completion timestamp.
 - Replays reproduce the board and handoff state; they never rerun auto-start search.
-- Efficiency and 3BV/s are shown only for unassisted human wins and remain separated by start
-  mode.
+- Efficiency is shown for timed human wins when its 3BV numerator and input denominator are
+  available; it uses the total 3BV for classic and remaining 3BV at handoff for auto-start. Hint
+  counts stay visible with the percentage, and start modes are not mixed.

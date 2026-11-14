@@ -73,6 +73,21 @@ button {
   line-height: 1.5;
 }
 
+.header-controls label {
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.header-controls select {
+  min-width: 125px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: #111923;
+  padding: 7px 9px;
+}
+
 .layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -226,14 +241,14 @@ button {
   color: var(--danger);
 }
 
-.n1 { color: #8bb8ff; }
-.n2 { color: #7be3a6; }
-.n3 { color: #ff9f9f; }
-.n4 { color: #c6a7ff; }
-.n5 { color: #ffbe74; }
-.n6 { color: #7ee2df; }
-.n7 { color: #f0d27a; }
-.n8 { color: #d7dce2; }
+.cell.open.n1 { color: #8bb8ff; }
+.cell.open.n2 { color: #7be3a6; }
+.cell.open.n3 { color: #ff9f9f; }
+.cell.open.n4 { color: #c6a7ff; }
+.cell.open.n5 { color: #ffbe74; }
+.cell.open.n6 { color: #7ee2df; }
+.cell.open.n7 { color: #f0d27a; }
+.cell.open.n8 { color: #d7dce2; }
 
 .toolbar {
   display: flex;
