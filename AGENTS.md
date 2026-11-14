@@ -26,3 +26,4 @@ Keep this file short and repo-wide. Detailed playbooks live in `.agents/skills/`
 - Do not add CDN assets, external fonts, runtime imports, service workers, or a build-time server dependency.
 - Use the repo skills in `.agents/skills/` for solver changes and release/browser verification.
 - Update `CHANGELOG.md` and the relevant canonical docs before merging a completed target.
+- Except for very simple changes or tiny fix, use this workflow: For each implementation target (define each target smartly), open WIP PR early, commit/push as making progress, add necessary comments to PR thrad. Merge into main when done (but before merging update project canonical documents carefully), removing temporary branches.
