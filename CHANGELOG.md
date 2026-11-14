@@ -21,6 +21,8 @@ semantic versioning for rules, metrics, generator, and solver contracts.
 
 ### Fixed
 
+- Normalized embedded WAV data URLs to `audio/wav`; Chromium rejected the esbuild-generated
+  `audio/wave` MIME type, so tile clicks were silent despite the toggle being on.
 - Corrected CSS specificity so each open number 1–8 displays its distinct color instead of the
   generic open-cell text color.
 - Corrected the high-score/result efficiency display for hint-assisted wins so available metrics no
