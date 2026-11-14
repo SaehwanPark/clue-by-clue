@@ -38,6 +38,7 @@ import { eligibleCandidates } from "../assist/candidates.js";
 import { runAutoStart } from "../assist/autostart.js";
 import { solverInputFromSnapshot } from "../solver/snapshot.js";
 import type { SolveResult } from "../solver/types.js";
+import { buildHintExplanation, type HintExplanation } from "./hintExplanation.js";
 import {
   DEFAULT_SETTINGS,
   PRESETS,
@@ -47,6 +48,7 @@ import {
   type UserSettings,
 } from "../settings.js";
 import { createGameId, createSeed, monotonicNow, utcNowIso } from "../app/effects.js";
+import { TileSound } from "./tileSound.js";
 
 type Tone = "neutral" | "success" | "warning" | "error";
 
@@ -77,7 +79,11 @@ export class MinesweeperApp {
   private autoRequest: AbortController | null = null;
   private autoStartPending = false;
   private autoStartClicks = 0;
+  private readonly tileSound = new TileSound();
+  private soundEnabled = true;
   private hintedIndex: number | null = null;
+  private hintRelatedIndices: ReadonlySet<number> = new Set();
+  private hintExplanation: HintExplanation | null = null;
   private requestSequence = 0;
   private readonly solver = createSolverClient(SOLVER_WORKER_SOURCE);
   private readonly root: HTMLElement;
@@ -104,6 +110,10 @@ export class MinesweeperApp {
   private highScoreStorageAvailable = true;
   private readonly boardResizeObserver: ResizeObserver;
   private readonly hintButton: HTMLButtonElement;
+  private readonly soundButton: HTMLButtonElement;
+  private readonly hintExplanationPanel: HTMLElement;
+  private readonly hintExplanationSummary: HTMLElement;
+  private readonly hintExplanationClues: HTMLElement;
   private readonly flagButton: HTMLButtonElement;
   private readonly pauseButton: HTMLButtonElement;
   private readonly pauseOverlay: HTMLElement;
@@ -139,6 +149,10 @@ export class MinesweeperApp {
     this.resultTitle = mustQuery(this.root, "#result-title");
     this.resultStats = mustQuery(this.root, "#result-stats");
     this.hintButton = mustQuery(this.root, "#hint-button");
+    this.soundButton = mustQuery(this.root, "#sound-button");
+    this.hintExplanationPanel = mustQuery(this.root, "#hint-explanation");
+    this.hintExplanationSummary = mustQuery(this.root, "#hint-explanation-summary");
+    this.hintExplanationClues = mustQuery(this.root, "#hint-explanation-clues");
     this.flagButton = mustQuery(this.root, "#flag-button");
     this.pauseButton = mustQuery(this.root, "#pause-button");
     this.pauseOverlay = mustQuery(this.root, "#board-pause");
@@ -246,6 +260,18 @@ export class MinesweeperApp {
     this.hintButton.addEventListener("click", () => {
       void this.handleHint();
     });
+    this.soundButton.addEventListener("click", () => {
+      this.soundEnabled = !this.soundEnabled;
+      this.tileSound.setEnabled(this.soundEnabled);
+      this.soundButton.textContent = this.soundEnabled ? "효과음: 켬" : "효과음: 끔";
+      this.soundButton.setAttribute("aria-pressed", String(this.soundEnabled));
+    });
+    mustQuery<HTMLButtonElement>(this.root, "#hint-explanation-close").addEventListener("click", () => {
+      this.hintExplanation = null;
+      this.hintRelatedIndices = new Set();
+      this.updateBoard();
+      this.renderHintExplanation();
+    });
   }
 
   private startNewGameFromControls(): void {
@@ -274,6 +300,8 @@ export class MinesweeperApp {
     this.notice = null;
     this.autoStartClicks = 0;
     this.hintedIndex = null;
+    this.hintRelatedIndices = new Set();
+    this.hintExplanation = null;
     this.setFlagMode(false);
     this.buildBoard();
     this.render();
@@ -397,6 +425,7 @@ export class MinesweeperApp {
         label += ", 닫힌 칸";
       }
       if (this.hintedIndex === cell.index) className += " hinted";
+      if (this.hintRelatedIndices.has(cell.index)) className += " hint-related";
       button.className = className;
       button.textContent = text;
       button.setAttribute("aria-label", label);
@@ -481,8 +510,11 @@ export class MinesweeperApp {
       next.revision !== before.revision || next.status.kind !== before.status.kind;
     const cancelledHint = changed && this.hintRequest !== null;
     if (changed) {
+      this.tileSound.play();
       this.cancelHintRequest();
       this.hintedIndex = null;
+      this.hintRelatedIndices = new Set();
+      this.hintExplanation = null;
     }
     this.applyGame(next);
     if (!changed) {
@@ -620,6 +652,7 @@ export class MinesweeperApp {
           : "이 브라우저에서는 Worker 힌트를 사용할 수 없습니다.";
     this.renderNotice();
     this.renderAutoStartReport();
+    this.renderHintExplanation();
     this.renderResult();
   }
 
@@ -659,6 +692,26 @@ export class MinesweeperApp {
     this.autoReport.dataset.tone = report.halt.kind === "analysisUnavailable" ? "warning" : "neutral";
     const text = describeStartReport(report);
     if (this.autoReport.textContent !== text) this.autoReport.textContent = text;
+  }
+
+  private renderHintExplanation(): void {
+    const explanation = this.hintExplanation;
+    this.hintExplanationPanel.hidden = explanation === null;
+    if (explanation === null) return;
+
+    const row = Math.floor(explanation.index / explanation.width) + 1;
+    const col = (explanation.index % explanation.width) + 1;
+    this.hintExplanationSummary.textContent = explanation.outcome === "complete"
+      ? `행 ${row}, 열 ${col}은(는) 공개된 모든 숫자와 전체 지뢰 수에 맞는 어떤 배치에서도 지뢰가 될 수 없었습니다.`
+      : `행 ${row}, 열 ${col}은(는) 공개 정보의 제약 전파만으로 안전이 증명되었습니다. 탐색이 미완료여도 미완료 결과 자체를 증거로 사용하지 않았습니다.`;
+
+    const clues = explanation.relatedClues.map((clue) =>
+      `행 ${Math.floor(clue.index / explanation.width) + 1}, 열 ${(clue.index % explanation.width) + 1}: ${clue.adjacent}`,
+    );
+    const context = clues.length === 0
+      ? "바로 인접한 공개 숫자는 없습니다. 다른 공개 숫자들과 전체 지뢰 수가 함께 이 결론을 뒷받침합니다."
+      : `바로 인접한 공개 숫자(주변 정보): ${clues.join(" · ")}. 다른 공개 숫자와 전체 지뢰 수도 함께 검토했습니다.`;
+    this.hintExplanationClues.textContent = `전체 지뢰 수: ${explanation.totalMines}개. ${context} 깃발은 정답이라고 가정하지 않습니다.`;
   }
 
   private renderResult(): void {
@@ -1074,10 +1127,10 @@ export class MinesweeperApp {
         return truth !== null && truth.mines[index] !== 1;
       },
     });
-    this.applyHintDecision(current, decision);
+    this.applyHintDecision(current, decision, solve);
   }
 
-  private applyHintDecision(current: Game, decision: HintDecision): void {
+  private applyHintDecision(current: Game, decision: HintDecision, solve: SolveResult): void {
     if (decision.kind === "unavailable") {
       this.showHintUnavailable(decision.reason);
       return;
@@ -1107,8 +1160,21 @@ export class MinesweeperApp {
       return;
     }
 
+    this.tileSound.play();
     this.hintRngState = decision.rngState;
     this.hintedIndex = decision.index;
+    if (decision.kind === "deduced") {
+      const snapshot = toPlayerSnapshot(current);
+      const outcome = solve.outcome === "incomplete" ? "incomplete" : "complete";
+      this.hintExplanation = buildHintExplanation(snapshot, decision.index, outcome);
+      this.hintRelatedIndices = new Set([
+        decision.index,
+        ...this.hintExplanation.relatedClues.map((clue) => clue.index),
+      ]);
+    } else {
+      this.hintExplanation = null;
+      this.hintRelatedIndices = new Set();
+    }
     const row = Math.floor(decision.index / current.config.width) + 1;
     const col = (decision.index % current.config.width) + 1;
     const opened = countRevealed(next.revealed) - beforeOpened;
@@ -1222,6 +1288,7 @@ const LAYOUT = `
           <button type="button" class="button" id="hint-button" disabled>힌트</button>
           <button type="button" class="button" id="flag-button" aria-pressed="false">깃발 모드: 끔</button>
           <button type="button" class="button" id="pause-button" aria-pressed="false" disabled>일시정지</button>
+          <button type="button" class="button" id="sound-button" aria-pressed="true">효과음: 켬</button>
           <button type="button" class="button" id="high-scores-button">최고 기록</button>
           <span class="hint-text" id="game-meta"></span>
         </div>
@@ -1243,6 +1310,14 @@ const LAYOUT = `
           </div>
         </div>
         <p class="legend">좌클릭: 열기/코드 · 우클릭 또는 F: 깃발 · 방향키: 이동 · Enter/Space: 열기/코드</p>
+        <section class="hint-explanation" id="hint-explanation" aria-labelledby="hint-explanation-title" aria-live="polite" hidden>
+          <div class="dialog-heading">
+            <h3 id="hint-explanation-title">이 칸은 왜 안전한가요?</h3>
+            <button type="button" class="button" id="hint-explanation-close">닫기</button>
+          </div>
+          <p id="hint-explanation-summary"></p>
+          <p id="hint-explanation-clues"></p>
+        </section>
         <div class="result" id="result" hidden aria-live="polite">
           <h2 id="result-title"></h2>
           <dl class="result-grid" id="result-stats"></dl>

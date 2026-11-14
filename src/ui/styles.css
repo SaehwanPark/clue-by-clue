@@ -178,6 +178,11 @@ button {
     0 0 14px color-mix(in srgb, var(--accent) 70%, transparent);
 }
 
+.cell.hint-related:not(.hinted) {
+  outline: 2px dashed var(--accent-strong);
+  outline-offset: -4px;
+}
+
 .cell.open {
   border-color: #263543;
   background: var(--open);
@@ -362,6 +367,30 @@ button {
 .checkbox-field input {
   width: auto;
   accent-color: var(--accent);
+}
+
+.hint-explanation {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid #4f9b89;
+  border-radius: 8px;
+  background: #142720;
+}
+
+.hint-explanation[hidden] {
+  display: none;
+}
+
+.hint-explanation h3 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.hint-explanation p {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 0.84rem;
+  line-height: 1.5;
 }
 
 .hint-text,
