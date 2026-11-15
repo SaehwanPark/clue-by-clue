@@ -10,6 +10,13 @@ The initial release is `v0.1.0`. Small fixes increment the patch by `0.0.1` (for
 `v0.3.0`); a major release or compatibility change uses `1.0.0`. Keep the package version,
 changelog, Git tag, and GitHub release aligned.
 
+## Released v0.3.3 — background music loop smoothing
+
+- Each soundtrack phase uses two synchronized voices. The partner starts 900 ms before the active
+  voice ends and crossfades with it, removing the audible seam between loop repetitions.
+- Progress-phase changes, pause/resume, and the independent music toggle reuse the same fade-in and
+  fade-out envelopes.
+
 ## Released v0.3.2 — GitHub issue #21
 
 - A chord attempt on an open number is a non-counted misclick when the adjacent flag count does not

@@ -6,7 +6,7 @@
 - `npm test` — pass (14 files, 124 tests).
 - `npm run benchmark:solver` — pass; 144 deterministic snapshots measured (see the issue #6
   results below).
-- `npm run build` — pass; generated `dist/minesweeper.html` (2,560,404 bytes). No external URLs,
+- `npm run build` — pass; generated `dist/minesweeper.html` (2,562,448 bytes). No external URLs,
   script/style references, or imports were found in the artifact.
 - `npm run test:browser` — pass (16 Playwright smoke tests) against the generated artifact opened
   directly from `file://` with the Playwright-managed Chromium build.
@@ -27,6 +27,19 @@ stable sounds for flag, reveal, loss, and victory with native playback, a congra
 dialog with run statistics, a non-covering deduced-hint explanation with highlighted clues,
 Korean-default/English UI and saved language preference, no external requests, and no page or
 console errors.
+
+## v0.3.3 background-music loop crossfade
+
+- Each phase alternates two voices with the same loop. The browser regression forces the active
+  voice near its end, then confirms a partner voice starts, advances, and becomes audible while the
+  old voice fades out. This removes the native media-loop seam instead of masking it with a gap.
+- Phase changes, pause/resume, and the music toggle share the 1,400 ms phase envelope; loop
+  handoffs use a 900 ms crossfade. The browser regression toggles music off after a loop handoff and
+  confirms every voice reaches silence or pause.
+- `package.json`, `package-lock.json`, `CHANGELOG.md`, and the release specs identify version
+  `v0.3.3`; the release artifact is checked in as `dist/minesweeper.html`.
+- `npm run build` produced 2,562,448 bytes. `npm run test:browser` passed 16/16 on
+  Chromium 158.0.8127.18; Firefox remains untested because it is not configured in Playwright.
 
 ## v0.3.2 issue #21 verification
 

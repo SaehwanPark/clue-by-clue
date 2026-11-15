@@ -28,8 +28,8 @@ assist ----> app/controller ----> adapters/worker, storage
   parsed from `unknown`; `adapters/highScores` validates the versioned local score document and
   treats browser storage failure as an explicit in-memory fallback. The UI owns Korean/English
   localization, fixed CC0 sound cues per action/outcome, a handoff-relative three-phase CC0
-  soundtrack with an independent mute control, victory statistics dialogs, and deduced-hint
-  explanations derived only from public clues.
+  soundtrack with two-voice loop crossfades and an independent mute control, victory statistics
+  dialogs, and deduced-hint explanations derived only from public clues.
 
 ## State model
 

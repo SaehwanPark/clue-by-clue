@@ -5,6 +5,16 @@ semantic versioning for rules, metrics, generator, and solver contracts.
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-11-15
+
+### Fixed
+
+- Background-music loops no longer expose the media-loop seam. Each phase now alternates two
+  voices with the same loop, starting the next pass before the current one ends and crossfading
+  over 900 ms.
+- Phase changes, pause/resume, and the music toggle use the same fade envelopes, so the soundtrack
+  enters and leaves smoothly instead of switching abruptly.
+
 ## [0.3.2] - 2026-11-15
 
 ### Added
