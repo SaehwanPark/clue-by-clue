@@ -10,6 +10,17 @@ The initial release is `v0.1.0`. Small fixes increment the patch by `0.0.1` (for
 `v0.3.0`); a major release or compatibility change uses `1.0.0`. Keep the package version,
 changelog, Git tag, and GitHub release aligned.
 
+## Released v0.3.2 — GitHub issue #21
+
+- A chord attempt on an open number is a non-counted misclick when the adjacent flag count does not
+  match the number or no closed, unflagged neighbours remain. Guidance is shown, but the attempt
+  adds no input or wasted count and does not start the timer.
+- The Korean tagline is “답답함을 줄여서 더 재미있어진 지뢰찾기”.
+- Three CC0 background-music loops by Juhani Junkala are embedded in the single HTML artifact.
+  The soundtrack starts calm and moves through steady and intense progress bands as the player
+  opens safe tiles after handoff. It fades out while paused or finished, and a separate
+  `배경 음악` / `Music` toggle controls it independently of effect cues.
+
 ## Released v0.3.1 — GitHub issue #18
 
 - Efficiency is a completion metric: show it only for timed human wins with a valid 3BV numerator

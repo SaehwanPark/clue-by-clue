@@ -38,7 +38,7 @@ await build({
   define: {
     __SOLVER_WORKER_SOURCE__: JSON.stringify(workerFile.text),
   },
-  loader: { ".wav": "dataurl" },
+  loader: { ".wav": "dataurl", ".ogg": "dataurl" },
   legalComments: "none",
   logLevel: "silent",
 });

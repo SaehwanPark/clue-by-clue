@@ -49,6 +49,8 @@ import {
 } from "../settings.js";
 import { createGameId, createSeed, monotonicNow, utcNowIso } from "../app/effects.js";
 import { TileSound, type TileSoundCue } from "./tileSound.js";
+import { BackgroundMusic } from "./backgroundMusic.js";
+import { activeMusicPhase } from "./musicPhase.js";
 import { translate, type Language, type MessageId } from "./i18n.js";
 
 type Tone = "neutral" | "success" | "warning" | "error";
@@ -82,7 +84,9 @@ export class MinesweeperApp {
   private autoStartPending = false;
   private autoStartClicks = 0;
   private readonly tileSound = new TileSound();
+  private readonly backgroundMusic = new BackgroundMusic();
   private soundEnabled = true;
+  private musicEnabled = true;
   private hintedIndex: number | null = null;
   private hintRelatedIndices: ReadonlySet<number> = new Set();
   private hintExplanation: HintExplanation | null = null;
@@ -116,6 +120,7 @@ export class MinesweeperApp {
   private readonly boardResizeObserver: ResizeObserver;
   private readonly hintButton: HTMLButtonElement;
   private readonly soundButton: HTMLButtonElement;
+  private readonly musicButton: HTMLButtonElement;
   private readonly languageSelect: HTMLSelectElement;
   private readonly hintExplanationPanel: HTMLElement;
   private readonly hintExplanationSummary: HTMLElement;
@@ -159,6 +164,7 @@ export class MinesweeperApp {
     this.victoryStats = mustQuery(this.root, "#victory-stats");
     this.hintButton = mustQuery(this.root, "#hint-button");
     this.soundButton = mustQuery(this.root, "#sound-button");
+    this.musicButton = mustQuery(this.root, "#music-button");
     this.languageSelect = mustQuery(this.root, "#language-select");
     this.hintExplanationPanel = mustQuery(this.root, "#hint-explanation");
     this.hintExplanationSummary = mustQuery(this.root, "#hint-explanation-summary");
@@ -323,6 +329,15 @@ export class MinesweeperApp {
       this.soundButton.textContent = this.t(this.soundEnabled ? "button.soundOn" : "button.soundOff");
       this.soundButton.setAttribute("aria-pressed", String(this.soundEnabled));
     });
+    this.musicButton.addEventListener("click", () => {
+      this.musicEnabled = !this.musicEnabled;
+      this.backgroundMusic.setEnabled(this.musicEnabled);
+      this.musicButton.textContent = this.t(this.musicEnabled ? "button.musicOn" : "button.musicOff");
+      this.musicButton.setAttribute("aria-pressed", String(this.musicEnabled));
+    });
+    const unlockMusic = (): void => this.backgroundMusic.unlock();
+    window.addEventListener("pointerdown", unlockMusic, { capture: true, once: true });
+    window.addEventListener("keydown", unlockMusic, { capture: true, once: true });
     mustQuery<HTMLButtonElement>(this.root, "#hint-explanation-close").addEventListener("click", () => {
       this.hintExplanation = null;
       this.hintRelatedIndices = new Set();
@@ -534,6 +549,9 @@ export class MinesweeperApp {
     const next = this.flagMode
       ? toggleFlag(before, coord, monotonicNow())
       : primaryAction(before, coord, monotonicNow());
+    const openNumber = !this.flagMode
+      && before.truth !== null
+      && before.revealed[index] === 1;
     this.commitBoardInput(
       before,
       next,
@@ -541,6 +559,7 @@ export class MinesweeperApp {
         ? this.t("notice.openFlag")
         : this.t("notice.wastedInput"),
       this.flagMode ? "flag" : "reveal",
+      openNumber ? this.t("notice.chordMisclick") : undefined,
     );
   }
 
@@ -568,6 +587,7 @@ export class MinesweeperApp {
     next: Game,
     wasteMessage: string,
     actionCue: Extract<TileSoundCue, "flag" | "reveal">,
+    misclickMessage?: string,
   ): void {
     const changed =
       next.revision !== before.revision || next.status.kind !== before.status.kind;
@@ -580,7 +600,13 @@ export class MinesweeperApp {
     }
     this.applyGame(next, actionCue);
     if (!changed) {
-      this.setNotice(wasteMessage, "warning");
+      // A chord that cannot run changes no counters; report it as a misclick instead of waste.
+      const noInput = next.inputs.total === before.inputs.total;
+      if (misclickMessage !== undefined && noInput) {
+        this.setNotice(misclickMessage, "neutral");
+      } else {
+        this.setNotice(wasteMessage, "warning");
+      }
     } else if (cancelledHint && this.game.status.kind === "playing") {
       this.setNotice(this.t("notice.hintCancelled"), "neutral");
     }
@@ -723,10 +749,16 @@ export class MinesweeperApp {
           ? this.t("hint.proofTitle")
           : this.t("hint.workerUnavailableTitle");
     this.soundButton.textContent = this.t(this.soundEnabled ? "button.soundOn" : "button.soundOff");
+    this.musicButton.textContent = this.t(this.musicEnabled ? "button.musicOn" : "button.musicOff");
+    this.syncMusic();
     this.renderNotice();
     this.renderAutoStartReport();
     this.renderHintExplanation();
     this.renderResult();
+  }
+
+  private syncMusic(): void {
+    this.backgroundMusic.setPhase(activeMusicPhase(this.game));
   }
 
   private renderNotice(): void {
@@ -1410,6 +1442,7 @@ export class MinesweeperApp {
       this.cancelAutoStart();
       this.cancelHintRequest();
       this.solver.dispose();
+      this.backgroundMusic.dispose();
     });
   }
 }
@@ -1438,6 +1471,7 @@ const LAYOUT = `
           <button type="button" class="button" id="flag-button" aria-pressed="false" data-i18n="button.flagOff">깃발 모드: 끔</button>
           <button type="button" class="button" id="pause-button" aria-pressed="false" disabled data-i18n="button.pause">일시정지</button>
           <button type="button" class="button" id="sound-button" aria-pressed="true" data-i18n="button.soundOn">효과음: 켬</button>
+          <button type="button" class="button" id="music-button" aria-pressed="true" data-i18n="button.musicOn">배경 음악: 켬</button>
           <button type="button" class="button" id="high-scores-button" data-i18n="button.highScores">최고 기록</button>
           <span class="hint-text" id="game-meta"></span>
         </div>

@@ -4,3 +4,8 @@ declare module "*.wav" {
   const dataUrl: string;
   export default dataUrl;
 }
+
+declare module "*.ogg" {
+  const dataUrl: string;
+  export default dataUrl;
+}

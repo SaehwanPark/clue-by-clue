@@ -32,10 +32,18 @@ test("offline artifact runs auto-start and Worker-backed hints without leaking t
   });
   page.on("worker", (worker) => workerUrls.push(worker.url()));
   await page.addInitScript(() => {
-    const soundState = window as Window & { __tileSoundPlayCount?: number };
+    const soundState = window as Window & {
+      __tileSoundPlayCount?: number;
+      __musicPlayCount?: number;
+    };
     soundState.__tileSoundPlayCount = 0;
+    soundState.__musicPlayCount = 0;
     HTMLMediaElement.prototype.play = function () {
-      soundState.__tileSoundPlayCount = (soundState.__tileSoundPlayCount ?? 0) + 1;
+      if (this.src.startsWith("data:application/ogg")) {
+        soundState.__musicPlayCount = (soundState.__musicPlayCount ?? 0) + 1;
+      } else {
+        soundState.__tileSoundPlayCount = (soundState.__tileSoundPlayCount ?? 0) + 1;
+      }
       return Promise.resolve();
     };
   });
@@ -97,6 +105,13 @@ test("offline artifact runs auto-start and Worker-backed hints without leaking t
     return (await button.isEnabled()) && (await button.textContent()) === "힌트";
   }, { timeout: 30_000 }).toBe(true);
   await expect(page.locator("#timer-value")).toHaveText("00:00.0");
+  await expect.poll(() =>
+    page.evaluate(() => (window as Window & { __musicPlayCount?: number }).__musicPlayCount ?? 0),
+  ).toBeGreaterThan(0);
+  await expect(page.locator("#music-button")).toHaveText("배경 음악: 켬");
+  await page.locator("#music-button").click();
+  await expect(page.locator("#music-button")).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator("#music-button")).toHaveText("배경 음악: 끔");
 
   // Switch to a tiny classic board so the remaining Worker race and reveal checks are deterministic.
   await page.locator("#difficulty").selectOption("custom");
@@ -143,6 +158,39 @@ test("offline artifact runs auto-start and Worker-backed hints without leaking t
   expect(externalRequests).toEqual([]);
   expect(pageErrors).toEqual([]);
   expect(consoleErrors).toEqual([]);
+});
+
+test("does not count a chord misclick as a wasted input", async ({ page }) => {
+  await page.goto(pathToFileURL(resolve("dist/minesweeper.html")).href);
+  await expect(page.locator("#auto-start-report")).toContainText("자동 시작:", { timeout: 30_000 });
+
+  await page.locator("#difficulty").selectOption("custom");
+  await page.locator("#custom-width").fill("3");
+  await page.locator("#custom-height").fill("3");
+  await page.locator("#custom-mines").fill("1");
+  await page.locator("#auto-start-enabled").uncheck();
+  await page.locator("#new-game").click();
+  await expect(page.locator("#status-value")).toHaveText("첫 공개 대기");
+
+  // The centre of a 3x3 board holding one mine is safe and shows a 1. Clicking it again with no
+  // matching flag is a chord misclick, not a wasted board input.
+  await page.locator(".cell").nth(4).click();
+  await expect(page.locator("#status-value")).toHaveText("진행 중");
+  await page.locator(".cell").nth(4).click();
+  await expect(page.locator("#status-line")).toContainText("조작 미스");
+
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    if ((await page.locator("#result-title").textContent()) === "승리") break;
+    await expect(page.locator("#hint-button")).toBeEnabled();
+    await page.locator("#hint-button").click();
+    await expect.poll(async () => {
+      const title = await page.locator("#result-title").textContent();
+      const button = page.locator("#hint-button");
+      return title === "승리" || ((await button.isEnabled()) && (await button.textContent()) === "힌트");
+    }).toBe(true);
+  }
+  await expect(page.locator("#result-title")).toHaveText("승리");
+  await expect(page.locator("#result-stats")).toContainText(/입력1 \(유효\s1 \/ 낭비\s0\)/);
 });
 
 test("keeps mobile cells readable and enables flag mode only during play", async ({ page }) => {
@@ -479,7 +527,7 @@ test("preserves grouped values while panels wrap at responsive widths", async ({
     }));
   });
   await page.goto(pathToFileURL(resolve("dist/minesweeper.html")).href);
-  await expect(page.locator(".hero p")).toHaveText("더이상의 운빨컵 지뢰찾기는 그만!");
+  await expect(page.locator(".hero p")).toHaveText("답답함을 줄여서 더 재미있어진 지뢰찾기");
   await page.locator("#high-scores-button").click();
 
   const details = page.locator("#no-rescue-high-score-list li span").first();
@@ -552,7 +600,7 @@ test("switches the complete UI to English and remembers the language choice", as
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await expect(page).toHaveTitle("Clue by Clue · Offline Minesweeper");
   await expect(page.locator("#new-game")).toHaveText("New game");
-  await expect(page.locator(".hero p")).toHaveText("Less luck, more logic in Minesweeper.");
+  await expect(page.locator(".hero p")).toHaveText("Less frustration, more fun in Minesweeper.");
   await expect(page.locator("#hint-button")).toHaveText("Hint");
   await expect(page.locator("#settings-title")).toHaveText("New game settings");
   await expect(page.locator("#difficulty option[value=beginner]")).toHaveText("Beginner · 9×9 / 10");

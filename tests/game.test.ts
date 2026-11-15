@@ -152,12 +152,31 @@ describe("chord rules", () => {
     expect(after.revision).toBe(1);
   });
 
-  it("does nothing and counts a wasted input when flag count does not match", () => {
+  it("treats a mismatched flag count as a misclick without counting an input", () => {
     const truth = boardFromMines(3, 3, [4]);
     const game = playingGame(truth, [0]);
     const after = chordTile(game, coord(0, 3), 100);
+    expect(after).toBe(game);
     expect(after.revealed).toEqual(game.revealed);
-    expect(after.inputs).toEqual({ total: 1, valid: 0, wasted: 1 });
+    expect(after.inputs).toEqual({ total: 0, valid: 0, wasted: 0 });
+    expect(after.startedAt).toBe(game.startedAt);
+  });
+
+  it("does not count a click on a fully opened number as an input", () => {
+    const truth = boardFromMines(3, 3, [4]);
+    // The center number is open, its mine neighbour is flagged, and every other neighbour is open.
+    const game = playingGame(truth, [0, 1, 2, 3, 5, 6, 7, 8], [4]);
+    const after = chordTile(game, coord(0, 3), 100);
+    expect(after).toBe(game);
+    expect(after.inputs).toEqual({ total: 0, valid: 0, wasted: 0 });
+  });
+
+  it("does not start the timer for a misclicked chord", () => {
+    const truth = boardFromMines(3, 3, [4]);
+    const game = playingGame(truth, [0], [], { startedAt: null });
+    const after = chordTile(game, coord(0, 3), 100);
+    expect(after.startedAt).toBeNull();
+    expect(after.inputs.total).toBe(0);
   });
 
   it("prioritizes loss even when the same chord would open the final safe cells", () => {
