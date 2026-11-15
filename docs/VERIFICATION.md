@@ -6,9 +6,9 @@
 - `npm test` — pass (13 files, 119 tests).
 - `npm run benchmark:solver` — pass; 144 deterministic snapshots measured (see the issue #6
   results below).
-- `npm run build` — pass; generated `dist/minesweeper.html` (445,387 bytes). No external URLs,
+- `npm run build` — pass; generated `dist/minesweeper.html` (444,288 bytes). No external URLs,
   script/style references, or imports were found in the artifact.
-- `npm run test:browser` — pass (12 Playwright smoke tests) against the generated artifact opened
+- `npm run test:browser` — pass (13 Playwright smoke tests) against the generated artifact opened
   directly from `file://` with the Playwright-managed Chromium build.
 - Clean install — `npm ci` without flags passed in a fresh directory with npm 11.21.2 and npm
   12.2.2. `npm ls esbuild` resolves one 0.28.2 used by both the root build and Vite.
@@ -20,21 +20,28 @@ Worker-backed hints, cancellation of a pending hint when board input changes the
 mine-truth isolation, a local score after a timed human victory, board-configuration filtering and
 separate rescue/no-rescue score tracks, reload persistence, flag mode disabled before the classic
 first reveal, a multi-input victory with fractional elapsed time surviving reload, exclusion of a
-hint-only untimed victory, distinct colors for numbers 1–8, sound playback/toggle behavior, stable
-sounds for flag, reveal, loss, and victory with native playback, a congratulatory victory dialog
-with run statistics, a non-covering deduced-hint explanation with highlighted clues,
+hint-only untimed victory, hiding efficiency after a loss, distinct colors for numbers 1–8, sound
+playback/toggle behavior, stable sounds for flag, reveal, loss, and victory with native playback,
+a congratulatory victory dialog with run statistics, a non-covering deduced-hint explanation with highlighted clues,
 Korean-default/English UI and saved language preference, no external requests, and no page or
 console errors.
 
-## Issue #16 verification
+## Issue #16/#18 sound verification
 
-- The flag and reveal WAVs reuse the original sample data at 33,075 Hz, 75% of the 44,100 Hz
-  source rate (about five semitones lower); the loss and victory cues remain unchanged.
-- The browser regression opens the built artifact through `file://`, confirms the flag/reveal cues
-  have the lower WAV sample rate, checks the loss cue remains at 44,100 Hz, and verifies all four
-  event sounds play natively.
+- Issue #18 replaces the previous action cues with Kenney UI Audio's `switch13` (flag) and `click1`
+  (reveal). The original Ogg files are retained; the embedded WAVs play at 33,075 Hz, 75% of the
+  44,100 Hz source rate (about five semitones lower). Loss and victory cues remain unchanged.
+- The browser regression opens the built artifact through `file://`, verifies flag/reveal map to the
+  selected samples at the lower WAV sample rate, checks the loss cue remains at 44,100 Hz, and
+  verifies all four event sounds play natively.
 - `package.json`, `package-lock.json`, `CHANGELOG.md`, and the release specs identify version
   `v0.3.0`; the release artifact is checked in as `dist/minesweeper.html`.
+
+## Issue #18 efficiency verification
+
+- A deterministic 9×9 / 10 board fixture has total 3BV greater than the two inputs used before
+  losing. The browser test confirms the failed run shows no efficiency label instead of a misleading
+  percentage, while timed victories continue to show their calculated efficiency.
 
 ## Issue #12 verification
 

@@ -1,15 +1,15 @@
 import confirmation004 from "../assets/kenney-confirmation-004.wav";
 import explosionCrunch001 from "../assets/kenney-explosion-crunch-001.wav";
-import open001Low from "../assets/kenney-open-001-low.wav";
-import toggle001Low from "../assets/kenney-toggle-001-low.wav";
+import click1Low from "../assets/kenney-ui-click1-low.wav";
+import switch13Low from "../assets/kenney-ui-switch13-low.wav";
 
 export type TileSoundCue = "flag" | "reveal" | "loss" | "victory";
 
 type SoundSources = Readonly<Record<TileSoundCue, string>>;
 
 const SOUND_SOURCES: SoundSources = {
-  flag: toggle001Low,
-  reveal: open001Low,
+  flag: switch13Low,
+  reveal: click1Low,
   loss: explosionCrunch001,
   victory: confirmation004,
 };

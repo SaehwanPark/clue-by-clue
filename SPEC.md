@@ -10,6 +10,14 @@ The initial release is `v0.1.0`. Small fixes increment the patch by `0.0.1` (for
 `v0.3.0`); a major release or compatibility change uses `1.0.0`. Keep the package version,
 changelog, Git tag, and GitHub release aligned.
 
+## Unreleased — GitHub issue #18
+
+- Efficiency is a completion metric: show it only for timed human wins with a valid 3BV numerator
+  and input denominator. Do not display it after a loss, where whole-board 3BV divided by the
+  player's partial inputs would misrepresent the failed run.
+- Tile reveal and flag marking use Kenney UI Audio's `click1` and `switch13` CC0 samples, replacing
+  the previous action cues. Both are lowered to 75% of their source sample rate for repeated play.
+
 ## Outcome
 
 Ship `dist/minesweeper.html`: a single offline HTML file containing the app, styles, and the
@@ -106,4 +114,5 @@ silent overwrite of arbitrary files.
 - Replays reproduce the board and handoff state; they never rerun auto-start search.
 - Efficiency is shown for timed human wins when its 3BV numerator and input denominator are
   available; it uses the total 3BV for classic and remaining 3BV at handoff for auto-start. Hint
-  counts stay visible with the percentage, and start modes are not mixed.
+  counts stay visible with the percentage, and start modes are not mixed. Losses do not show
+  efficiency.
