@@ -638,6 +638,42 @@ test("switches the complete UI to English and remembers the language choice", as
   expect(visibleText.replace("한국어", "")).not.toMatch(/[가-힣]/u);
 });
 
+test("plays embedded Ogg background music natively and fades it on toggle", async ({ page }) => {
+  await page.addInitScript(() => {
+    const state = window as Window & { __musicTracks?: HTMLAudioElement[] };
+    state.__musicTracks = [];
+    const original = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () {
+      if (this.src.startsWith("data:application/ogg")) state.__musicTracks?.push(this);
+      return original.call(this);
+    };
+  });
+  await page.goto(pathToFileURL(resolve("dist/minesweeper.html")).href);
+  await expect(page.locator("#auto-start-report")).toContainText("자동 시작:", { timeout: 30_000 });
+  await page.locator("#new-game").click();
+
+  await expect.poll(() => page.evaluate(() => {
+    const tracks = (window as Window & { __musicTracks?: HTMLAudioElement[] }).__musicTracks ?? [];
+    return tracks.some((track) => track.readyState >= 2 && !track.paused && track.volume > 0);
+  })).toBe(true);
+  const track = await page.evaluate(() => {
+    const first = (window as Window & { __musicTracks?: HTMLAudioElement[] }).__musicTracks?.[0];
+    return first === undefined
+      ? null
+      : { duration: first.duration, currentTime: first.currentTime, error: first.error?.message ?? null };
+  });
+  expect(track).not.toBeNull();
+  expect(track?.duration).toBeGreaterThan(10);
+  expect(track?.error).toBeNull();
+
+  await page.locator("#music-button").click();
+  await expect(page.locator("#music-button")).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(() => page.evaluate(() => {
+    const tracks = (window as Window & { __musicTracks?: HTMLAudioElement[] }).__musicTracks ?? [];
+    return tracks.every((audio) => audio.paused || audio.volume === 0);
+  })).toBe(true);
+});
+
 test("plays embedded WAV samples with a browser-supported data URL MIME type", async ({ page }) => {
   await page.goto(pathToFileURL(resolve("dist/minesweeper.html")).href);
   await expect(page.locator("#auto-start-report")).toContainText("자동 시작:", { timeout: 30_000 });
