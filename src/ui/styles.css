@@ -49,6 +49,9 @@ button {
   max-width: 1120px;
   margin: 0 auto;
   padding: 24px 18px 48px;
+  /* Respect Korean word boundaries, but let unbroken text yield before it overflows. */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 .hero {

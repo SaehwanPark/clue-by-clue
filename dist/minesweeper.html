@@ -55,6 +55,9 @@ button {
   max-width: 1120px;
   margin: 0 auto;
   padding: 24px 18px 48px;
+  /* Respect Korean word boundaries, but let unbroken text yield before it overflows. */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 .hero {
@@ -1994,12 +1997,13 @@ button {
 
   // src/ui/i18n.ts
   var messages = {
+    // Keep each localized label/value pair intact when a panel wraps at narrow widths.
     "language.label": { ko: "\uC5B8\uC5B4", en: "Language" },
     "language.korean": { ko: "\uD55C\uAD6D\uC5B4", en: "\uD55C\uAD6D\uC5B4" },
     "page.title": { ko: "Clue by Clue \xB7 \uC624\uD504\uB77C\uC778 \uC9C0\uB8B0\uCC3E\uAE30", en: "Clue by Clue \xB7 Offline Minesweeper" },
     "app.tagline": {
-      ko: "\uC624\uD504\uB77C\uC778 \uB2E8\uC77C \uD30C\uC77C \uC9C0\uB8B0\uCC3E\uAE30. \uC790\uB3D9 \uC2DC\uC791\uACFC \uC815\uD655 CSP \uD78C\uD2B8\uB97C \uC0AC\uC6A9\uD560 \uC218 \uC788\uC2B5\uB2C8\uB2E4.",
-      en: "Offline, single-file Minesweeper with automatic start and exact CSP hints."
+      ko: "\uB354\uC774\uC0C1\uC758 \uC6B4\uBE68\uCEF5 \uC9C0\uB8B0\uCC3E\uAE30\uB294 \uADF8\uB9CC!",
+      en: "Less luck, more logic in Minesweeper."
     },
     "button.newGame": { ko: "\uC0C8 \uAC8C\uC784", en: "New game" },
     "button.hint": { ko: "\uD78C\uD2B8", en: "Hint" },
@@ -2115,7 +2119,7 @@ button {
     "status.autoPreparing": { ko: "\uC790\uB3D9 \uC2DC\uC791 \uC900\uBE44", en: "Preparing auto-start" },
     "status.paused": { ko: "\uC77C\uC2DC\uC815\uC9C0", en: "Paused" },
     "button.hintPending": { ko: "\uD78C\uD2B8 \uACC4\uC0B0 \uC911\u2026", en: "Calculating hint\u2026" },
-    "auto.progress": { ko: "\uC790\uB3D9 \uC2DC\uC791 \uBD84\uC11D \uC911 \xB7 \uC790\uB3D9 \uD074\uB9AD {clicks}\uD68C \xB7 \uC5F4\uB9B0 \uCE78 {opened}", en: "Auto-start analysis \xB7 {clicks} automatic clicks \xB7 {opened} tiles opened" },
+    "auto.progress": { ko: "\uC790\uB3D9 \uC2DC\uC791 \uBD84\uC11D \uC911 \xB7 \uC790\uB3D9 \uD074\uB9AD\xA0{clicks}\uD68C \xB7 \uC5F4\uB9B0 \uCE78\xA0{opened}", en: "Auto-start analysis \xB7 {clicks}\xA0automatic clicks \xB7 {opened}\xA0tiles opened" },
     "result.label.autoStart": { ko: "\uC790\uB3D9 \uC2DC\uC791", en: "Auto-start" },
     "result.label.record": { ko: "\uAE30\uB85D", en: "Record" },
     "result.label.time": { ko: "\uC2DC\uAC04", en: "Time" },
@@ -2126,16 +2130,16 @@ button {
     "result.label.board": { ko: "\uBCF4\uB4DC", en: "Board" },
     "result.autoStart": { ko: "\uBAA8\uB4E0 \uC548\uC804 \uCE78\uC744 \uC790\uB3D9\uC73C\uB85C \uC5F4\uC5C8\uC2B5\uB2C8\uB2E4.", en: "Every safe tile was opened automatically." },
     "result.notRecorded": { ko: "\uC800\uC7A5\uD558\uC9C0 \uC54A\uC74C", en: "Not recorded" },
-    "result.inputs": { ko: "{total} (\uC720\uD6A8 {valid} / \uB0AD\uBE44 {wasted})", en: "{total} (valid {valid} / wasted {wasted})" },
-    "result.hints": { ko: "\uCD94\uB860 {deduced} / \uAD6C\uC81C {rescue}", en: "Deduced {deduced} / rescue {rescue}" },
-    "result.threeBV": { ko: "\uC804\uCCB4 {total} \xB7 \uC794\uC5EC {remaining}", en: "total {total} \xB7 remaining {remaining}" },
+    "result.inputs": { ko: "{total} (\uC720\uD6A8\xA0{valid} / \uB0AD\uBE44\xA0{wasted})", en: "{total} (valid\xA0{valid} / wasted\xA0{wasted})" },
+    "result.hints": { ko: "\uCD94\uB860\xA0{deduced} / \uAD6C\uC81C\xA0{rescue}", en: "Deduced\xA0{deduced} / rescue\xA0{rescue}" },
+    "result.threeBV": { ko: "\uC804\uCCB4\xA0{total}, \uC794\uC5EC\xA0{remaining}", en: "total\xA0{total}, remaining\xA0{remaining}" },
     "result.efficiency": { ko: "\uD6A8\uC728", en: "Efficiency" },
     "result.untimed": { ko: "\uCCAB \uC0AC\uB78C \uBCF4\uB4DC \uC785\uB825 \uC5C6\uC774 \uB05D\uB09C \uD310\uC740 \uC800\uC7A5\uD558\uC9C0 \uC54A\uC74C", en: "Not saved: the game ended before a human board input." },
-    "result.board": { ko: "{width}\xD7{height}, \uC9C0\uB8B0 {mines}", en: "{width}\xD7{height}, {mines} {mineLabel}" },
-    "mineReview.correct": { ko: "\uB9DE\uAC8C \uD45C\uC2DC {count}", en: "correctly flagged {count}" },
-    "mineReview.exploded": { ko: "\uC2E4\uD328 {count}", en: "exploded {count}" },
-    "mineReview.undiscovered": { ko: "\uBBF8\uBC1C\uACAC {count}", en: "undiscovered {count}" },
-    "mineReview.wrong": { ko: "\uC798\uBABB\uB41C \uAE43\uBC1C {count}", en: "wrong flags {count}" },
+    "result.board": { ko: "{width}\xD7{height}, \uC9C0\uB8B0\xA0{mines}", en: "{width}\xD7{height}, {mines}\xA0{mineLabel}" },
+    "mineReview.correct": { ko: "\uB9DE\uAC8C \uD45C\uC2DC\xA0{count}", en: "correctly flagged\xA0{count}" },
+    "mineReview.exploded": { ko: "\uC2E4\uD328\xA0{count}", en: "exploded\xA0{count}" },
+    "mineReview.undiscovered": { ko: "\uBBF8\uBC1C\uACAC\xA0{count}", en: "undiscovered\xA0{count}" },
+    "mineReview.wrong": { ko: "\uC798\uBABB\uB41C \uAE43\uBC1C\xA0{count}", en: "wrong flags\xA0{count}" },
     "highScores.storageAvailable": {
       ko: "\uBCF4\uB4DC \uD06C\uAE30\xB7\uC9C0\uB8B0 \uC218\xB7\uC2DC\uC791 \uBC29\uC2DD(K/A \uD3EC\uD568)\uBCC4 \uBE44\uAD50\uC785\uB2C8\uB2E4. \uCD94\uB860 \uD78C\uD2B8\uB294 \uAD6C\uC81C \uC5C6\uB294 \uC21C\uC704\uC5D0 \uD3EC\uD568\uD558\uACE0, \uAD6C\uC81C \uC0AC\uC6A9\uC740 \uB530\uB85C \uBD05\uB2C8\uB2E4.",
       en: "Scores are grouped by board size, mine count, and start mode (including K/A). Deduced hints remain in the no-rescue track; rescue wins are separate."
@@ -2144,24 +2148,24 @@ button {
       ko: "\uBE0C\uB77C\uC6B0\uC800 \uC800\uC7A5\uC18C\uB97C \uC0AC\uC6A9\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4. \uAE30\uB85D\uC740 \uC774 \uD398\uC774\uC9C0\uAC00 \uC5F4\uB824 \uC788\uB294 \uB3D9\uC548\uC5D0\uB9CC \uC720\uC9C0\uB429\uB2C8\uB2E4.",
       en: "Browser storage is unavailable. Scores are kept only while this page stays open."
     },
-    "mode.auto": { ko: "\uC790\uB3D9 \uC2DC\uC791 K {target} / A {limit}", en: "Auto-start K {target} / A {limit}" },
+    "mode.auto": { ko: "\uC790\uB3D9 \uC2DC\uC791 K\xA0{target} / A\xA0{limit}", en: "Auto-start K\xA0{target} / A\xA0{limit}" },
     "mode.classic": { ko: "\uD074\uB798\uC2DD", en: "Classic" },
-    "score.config": { ko: "{width}\xD7{height} \xB7 \uC9C0\uB8B0 {mines} \xB7 {mode}", en: "{width}\xD7{height} \xB7 {mines} {mineLabel} \xB7 {mode}" },
+    "score.config": { ko: "{width}\xD7{height} \xB7 \uC9C0\uB8B0\xA0{mines} \xB7 {mode}", en: "{width}\xD7{height} \xB7 {mines}\xA0{mineLabel} \xB7 {mode}" },
     "highScores.emptyNoRescue": { ko: "\uC774 \uC124\uC815\uC5D0\uC11C \uAD6C\uC81C \uD78C\uD2B8 \uC5C6\uC774 \uC774\uAE34 \uAE30\uB85D\uC774 \uC5C6\uC2B5\uB2C8\uB2E4.", en: "No wins without a rescue hint for this configuration." },
     "highScores.emptyRescue": { ko: "\uC774 \uC124\uC815\uC5D0\uC11C \uAD6C\uC81C \uD78C\uD2B8\uB97C \uC0AC\uC6A9\uD574 \uC774\uAE34 \uAE30\uB85D\uC774 \uC5C6\uC2B5\uB2C8\uB2E4.", en: "No wins with a rescue hint for this configuration." },
     "score.threeBV": { ko: "3BV \u2014", en: "3BV \u2014" },
-    "score.threeBVRemaining": { ko: "3BV {total} (\uC794\uC5EC {remaining})", en: "3BV {total} (remaining {remaining})" },
-    "score.threeBVTotal": { ko: "3BV {total}", en: "3BV {total}" },
-    "score.efficiency": { ko: "\uD6A8\uC728 {value}", en: "Efficiency {value}" },
-    "score.headingThreeBV": { ko: "{value} 3BV", en: "{value} 3BV" },
-    "score.headingEfficiency": { ko: "\uD6A8\uC728 {value}", en: "Efficiency {value}" },
+    "score.threeBVRemaining": { ko: "3BV\xA0{total}, \uC794\uC5EC\xA0{remaining}", en: "3BV\xA0{total}, remaining\xA0{remaining}" },
+    "score.threeBVTotal": { ko: "3BV\xA0{total}", en: "3BV\xA0{total}" },
+    "score.efficiency": { ko: "\uD6A8\uC728\xA0{value}", en: "Efficiency\xA0{value}" },
+    "score.headingThreeBV": { ko: "{value}\xA03BV", en: "{value}\xA03BV" },
+    "score.headingEfficiency": { ko: "\uD6A8\uC728\xA0{value}", en: "Efficiency\xA0{value}" },
     "score.details": {
-      ko: "{config} \xB7 {threeBV} \xB7 \uD6A8\uC728 {efficiency} \xB7 \uC785\uB825 {inputs} \xB7 \uC790\uB3D9 \uD074\uB9AD {clicks}\uD68C \xB7 \uD78C\uD2B8 \uCD94\uB860 {deduced} / \uAD6C\uC81C {rescue}",
-      en: "{config} \xB7 {threeBV} \xB7 efficiency {efficiency} \xB7 inputs {inputs} \xB7 auto-clicks {clicks} \xB7 hints deduced {deduced} / rescue {rescue}"
+      ko: "{config} \xB7 {threeBV} \xB7 \uD6A8\uC728\xA0{efficiency} \xB7 \uC785\uB825\xA0{inputs} \xB7 \uC790\uB3D9 \uD074\uB9AD\xA0{clicks}\uD68C \xB7 \uD78C\uD2B8 \uCD94\uB860\xA0{deduced} / \uAD6C\uC81C\xA0{rescue}",
+      en: "{config} \xB7 {threeBV} \xB7 efficiency\xA0{efficiency} \xB7 inputs\xA0{inputs} \xB7 auto-clicks\xA0{clicks} \xB7 hints deduced\xA0{deduced} / rescue\xA0{rescue}"
     },
-    "auto.clicks": { ko: "\uC790\uB3D9 \uD074\uB9AD {clicks}\uD68C \xB7 \uC5F4\uB9B0 \uCE78 {opened}", en: "{clicks} automatic clicks \xB7 {opened} tiles opened" },
-    "auto.report.target": { ko: "\uC790\uB3D9 \uC2DC\uC791: \uBAA9\uD45C \uB3C4\uB2EC \xB7 \uD655\uC815 \uC548\uC804 \uD6C4\uBCF4 {safe}\uAC1C \xB7 {clicks}{partial}", en: "Auto-start: target reached \xB7 {safe} proven-safe candidates \xB7 {clicks}{partial}" },
-    "auto.report.limit": { ko: "\uC790\uB3D9 \uC2DC\uC791: \uD074\uB9AD \uC0C1\uD55C \xB7 \uD655\uC815 \uC548\uC804 \uD6C4\uBCF4 {safe}\uAC1C \xB7 {clicks}{partial}", en: "Auto-start: click limit \xB7 {safe} proven-safe candidates \xB7 {clicks}{partial}" },
+    "auto.clicks": { ko: "\uC790\uB3D9 \uD074\uB9AD\xA0{clicks}\uD68C \xB7 \uC5F4\uB9B0 \uCE78\xA0{opened}", en: "{clicks}\xA0automatic clicks \xB7 {opened}\xA0tiles opened" },
+    "auto.report.target": { ko: "\uC790\uB3D9 \uC2DC\uC791: \uBAA9\uD45C \uB3C4\uB2EC \xB7 \uD655\uC815 \uC548\uC804 \uD6C4\uBCF4\xA0{safe}\uAC1C \xB7 {clicks}{partial}", en: "Auto-start: target reached \xB7 {safe}\xA0proven-safe candidates \xB7 {clicks}{partial}" },
+    "auto.report.limit": { ko: "\uC790\uB3D9 \uC2DC\uC791: \uD074\uB9AD \uC0C1\uD55C \xB7 \uD655\uC815 \uC548\uC804 \uD6C4\uBCF4\xA0{safe}\uAC1C \xB7 {clicks}{partial}", en: "Auto-start: click limit \xB7 {safe}\xA0proven-safe candidates \xB7 {clicks}{partial}" },
     "auto.report.cleared": { ko: "\uC790\uB3D9 \uC2DC\uC791: \uBAA8\uB4E0 \uC548\uC804 \uCE78 \uC790\uB3D9 \uACF5\uAC1C \xB7 {clicks} \xB7 \uAE30\uB85D \uC5C6\uC74C", en: "Auto-start: all safe tiles opened automatically \xB7 {clicks} \xB7 not recorded" },
     "auto.report.unavailable": { ko: "\uC790\uB3D9 \uC2DC\uC791: \uBD84\uC11D \uBD88\uAC00 \xB7 {clicks}", en: "Auto-start: analysis unavailable \xB7 {clicks}" },
     "auto.partial": { ko: " \xB7 \uD0D0\uC0C9 \uC77C\uBD80 \uC644\uB8CC", en: " \xB7 search incomplete" },
@@ -2173,20 +2177,20 @@ button {
     "auto.error": { ko: "\uC790\uB3D9 \uC2DC\uC791 \uC911 \uC624\uB958\uAC00 \uBC1C\uC0DD\uD588\uC2B5\uB2C8\uB2E4.", en: "An error occurred during auto-start." },
     "auto.analysisFailed": { ko: "\uC790\uB3D9 \uC2DC\uC791 \uBD84\uC11D\uC744 \uC644\uB8CC\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4.", en: "Auto-start analysis could not be completed." },
     "notice.autoTarget": {
-      ko: "\uC790\uB3D9 \uC2DC\uC791 \uC644\uB8CC: \uD655\uC815 \uC548\uC804 \uD6C4\uBCF4 {safe}\uAC1C\uB97C \uD655\uC778\uD588\uC2B5\uB2C8\uB2E4. \uC790\uB3D9 \uD074\uB9AD {clicks}\uD68C \xB7 \uC5F4\uB9B0 \uCE78 {opened}. \uC774\uC81C \uC9C1\uC811 \uD50C\uB808\uC774\uD558\uC138\uC694.{partial}",
-      en: "Auto-start complete: {safe} tiles are proven safe. {clicks} automatic clicks \xB7 {opened} tiles opened. Your turn.{partial}"
+      ko: "\uC790\uB3D9 \uC2DC\uC791 \uC644\uB8CC: \uD655\uC815 \uC548\uC804 \uD6C4\uBCF4\xA0{safe}\uAC1C\uB97C \uD655\uC778\uD588\uC2B5\uB2C8\uB2E4. \uC790\uB3D9 \uD074\uB9AD\xA0{clicks}\uD68C \xB7 \uC5F4\uB9B0 \uCE78\xA0{opened}. \uC774\uC81C \uC9C1\uC811 \uD50C\uB808\uC774\uD558\uC138\uC694.{partial}",
+      en: "Auto-start complete: {safe}\xA0tiles are proven safe. {clicks}\xA0automatic clicks \xB7 {opened}\xA0tiles opened. Your turn.{partial}"
     },
     "notice.autoClickLimit": {
-      ko: "\uC790\uB3D9 \uD074\uB9AD \uC0C1\uD55C {limit}\uD68C\uC5D0 \uB3C4\uB2EC\uD588\uC2B5\uB2C8\uB2E4. \uD655\uC778\uB41C \uC548\uC804 \uD6C4\uBCF4 {safe}\uAC1C. {completion} \uC790\uB3D9 \uD074\uB9AD {clicks}\uD68C \xB7 \uC5F4\uB9B0 \uCE78 {opened}.",
-      en: "Reached the {limit}-click auto-start limit. {safe} safe candidates confirmed. {completion} {clicks} automatic clicks \xB7 {opened} tiles opened."
+      ko: "\uC790\uB3D9 \uD074\uB9AD \uC0C1\uD55C\xA0{limit}\uD68C\uC5D0 \uB3C4\uB2EC\uD588\uC2B5\uB2C8\uB2E4. \uD655\uC778\uB41C \uC548\uC804 \uD6C4\uBCF4\xA0{safe}\uAC1C. {completion} \uC790\uB3D9 \uD074\uB9AD\xA0{clicks}\uD68C \xB7 \uC5F4\uB9B0 \uCE78\xA0{opened}.",
+      en: "Reached the {limit}-click auto-start limit. {safe}\xA0safe candidates confirmed. {completion} {clicks}\xA0automatic clicks \xB7 {opened}\xA0tiles opened."
     },
     "notice.autoFinished": {
-      ko: "\uC790\uB3D9 \uC2DC\uC791\uC774 \uBAA8\uB4E0 \uC548\uC804 \uCE78\uC744 \uC5F4\uC5C8\uC2B5\uB2C8\uB2E4(\uC790\uB3D9 \uD074\uB9AD {clicks}\uD68C). \uC2B9\uB9AC \uAE30\uB85D\uC740 \uB9CC\uB4E4\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.",
-      en: "Auto-start opened every safe tile ({clicks} automatic clicks). No victory record was created."
+      ko: "\uC790\uB3D9 \uC2DC\uC791\uC774 \uBAA8\uB4E0 \uC548\uC804 \uCE78\uC744 \uC5F4\uC5C8\uC2B5\uB2C8\uB2E4(\uC790\uB3D9 \uD074\uB9AD\xA0{clicks}\uD68C). \uC2B9\uB9AC \uAE30\uB85D\uC740 \uB9CC\uB4E4\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.",
+      en: "Auto-start opened every safe tile ({clicks}\xA0automatic clicks). No victory record was created."
     },
     "notice.autoUnavailable": {
-      ko: "{error} \uD55C \uCE78 \uC774\uC0C1 \uC5F4\uB838\uC73C\uBBC0\uB85C \uD604\uC7AC \uD310\uC744 \uC778\uACC4\uD569\uB2C8\uB2E4. \uC790\uB3D9 \uD074\uB9AD {clicks}\uD68C \xB7 \uC5F4\uB9B0 \uCE78 {opened}.",
-      en: "{error} At least one tile was opened, so this board is handed to you. {clicks} automatic clicks \xB7 {opened} tiles opened."
+      ko: "{error} \uD55C \uCE78 \uC774\uC0C1 \uC5F4\uB838\uC73C\uBBC0\uB85C \uD604\uC7AC \uD310\uC744 \uC778\uACC4\uD569\uB2C8\uB2E4. \uC790\uB3D9 \uD074\uB9AD\xA0{clicks}\uD68C \xB7 \uC5F4\uB9B0 \uCE78\xA0{opened}.",
+      en: "{error} At least one tile was opened, so this board is handed to you. {clicks}\xA0automatic clicks \xB7 {opened}\xA0tiles opened."
     },
     "hint.classicUnavailable": { ko: "\uD074\uB798\uC2DD \uCCAB \uACF5\uAC1C \uC804\uC5D0\uB294 \uD78C\uD2B8\uB97C \uC0AC\uC6A9\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.", en: "Hints are unavailable before the first classic reveal." },
     "hint.gameUnavailable": { ko: "\uC9C4\uD589 \uC911\uC778 \uD310\uC5D0\uC11C\uB9CC \uD78C\uD2B8\uB97C \uC0AC\uC6A9\uD560 \uC218 \uC788\uC2B5\uB2C8\uB2E4.", en: "Hints are available only during a game." },
@@ -2194,9 +2198,9 @@ button {
     "hint.cancelled": { ko: "\uD78C\uD2B8 \uBD84\uC11D \uC694\uCCAD\uC774 \uCDE8\uC18C\uB418\uC5C8\uC2B5\uB2C8\uB2E4.", en: "The hint analysis request was cancelled." },
     "hint.inconsistent": { ko: "\uBD84\uC11D \uACB0\uACFC\uAC00 \uACF5\uAC1C \uC22B\uC790\uC640 \uC77C\uCE58\uD558\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4. \uBCF4\uB4DC\uB97C \uBCC0\uACBD\uD558\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4.", en: "The analysis conflicts with the revealed numbers. The board was not changed." },
     "hint.internalSafety": { ko: "\uD78C\uD2B8 \uACF5\uAC1C\uB97C \uCDE8\uC18C\uD588\uC2B5\uB2C8\uB2E4: \uB0B4\uBD80 \uC548\uC804\uC131 \uAC80\uC0AC\uC5D0 \uC2E4\uD328\uD588\uC2B5\uB2C8\uB2E4. \uBCF4\uB4DC\uB294 \uBCC0\uACBD\uB418\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4.", en: "Hint cancelled: an internal safety check failed. The board was not changed." },
-    "hint.deduced": { ko: "\uCD94\uB860 \uD78C\uD2B8: \uACF5\uAC1C \uC815\uBCF4\uB85C \uC548\uC804\uC744 \uC99D\uBA85\uD55C \uCE78\uC744 \uC5F4\uC5C8\uC2B5\uB2C8\uB2E4. (\uD589 {row}, \uC5F4 {col}{cascade})", en: "Deduced hint: opened a tile proven safe by public information (row {row}, column {col}{cascade})." },
-    "hint.rescue": { ko: "\uAD6C\uC81C \uD78C\uD2B8: \uC774 \uC8FC\uBCC0\uC5D0\uC11C \uD655\uC815 \uC548\uC804 \uCE78\uC744 \uCC3E\uC744 \uC218 \uC5C6\uC5B4 \uC548\uC804 \uCE78\uC744 \uACF5\uAC1C\uD588\uC2B5\uB2C8\uB2E4. (\uD589 {row}, \uC5F4 {col}{cascade})", en: "Rescue hint: no proven-safe tile was available nearby, so a safe tile was opened (row {row}, column {col}{cascade})." },
-    "hint.cascade": { ko: ", \uC5F0\uC1C4 {count}\uCE78", en: ", plus {count} cascade-opened tiles" },
+    "hint.deduced": { ko: "\uCD94\uB860 \uD78C\uD2B8: \uACF5\uAC1C \uC815\uBCF4\uB85C \uC548\uC804\uC744 \uC99D\uBA85\uD55C \uCE78\uC744 \uC5F4\uC5C8\uC2B5\uB2C8\uB2E4. (\uD589\xA0{row}, \uC5F4\xA0{col}{cascade})", en: "Deduced hint: opened a tile proven safe by public information (row\xA0{row}, column\xA0{col}{cascade})." },
+    "hint.rescue": { ko: "\uAD6C\uC81C \uD78C\uD2B8: \uC774 \uC8FC\uBCC0\uC5D0\uC11C \uD655\uC815 \uC548\uC804 \uCE78\uC744 \uCC3E\uC744 \uC218 \uC5C6\uC5B4 \uC548\uC804 \uCE78\uC744 \uACF5\uAC1C\uD588\uC2B5\uB2C8\uB2E4. (\uD589\xA0{row}, \uC5F4\xA0{col}{cascade})", en: "Rescue hint: no proven-safe tile was available nearby, so a safe tile was opened (row\xA0{row}, column\xA0{col}{cascade})." },
+    "hint.cascade": { ko: ", \uC5F0\uC1C4\xA0{count}\uCE78", en: ", plus {count}\xA0cascade-opened tiles" },
     "hint.winSuffix": { ko: " \uBAA8\uB4E0 \uC548\uC804 \uCE78\uC744 \uC5F4\uC5C8\uC2B5\uB2C8\uB2E4. \uC2B9\uB9AC!", en: " All safe tiles are open. You win!" },
     "hint.noEligible": { ko: "\uD78C\uD2B8 \uD6C4\uBCF4\uAC00 \uC5C6\uC2B5\uB2C8\uB2E4. \uC5F4\uB9B0 \uCE78\uC774\uB098 \uAE43\uBC1C\uC5D0 \uC778\uC811\uD55C \uB2EB\uD78C \uCE78\uC774 \uC788\uC5B4\uC57C \uD569\uB2C8\uB2E4.", en: "No hint candidates. A closed tile must be next to an open tile or flag." },
     "hint.noSafe": { ko: "\uC9C0\uAE08\uC740 \uD78C\uD2B8\uB85C \uC5F4 \uC218 \uC788\uB294 \uCE78\uC744 \uCC3E\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4. \uBCF4\uB4DC\uB294 \uBCC0\uACBD\uB418\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4.", en: "No tile can be opened by a hint right now. The board was not changed." },
@@ -2204,14 +2208,14 @@ button {
     "hint.analysisUnavailable": { ko: "\uD78C\uD2B8 \uBD84\uC11D\uC744 \uC644\uB8CC\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4. \uBCF4\uB4DC\uB294 \uBCC0\uACBD\uB418\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4.", en: "Hint analysis could not be completed. The board was not changed." },
     "hint.analysisUnavailableDetail": { ko: "\uD78C\uD2B8 \uBD84\uC11D\uC744 \uC644\uB8CC\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4: {detail} \uBCF4\uB4DC\uB294 \uBCC0\uACBD\uB418\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4.", en: "Hint analysis could not be completed: {detail}. The board was not changed." },
     "hint.explainComplete": {
-      ko: "\uD589 {row}, \uC5F4 {col}\uC740(\uB294) \uACF5\uAC1C\uB41C \uBAA8\uB4E0 \uC22B\uC790\uC640 \uC804\uCCB4 \uC9C0\uB8B0 \uC218\uC5D0 \uB9DE\uB294 \uC5B4\uB5A4 \uBC30\uCE58\uC5D0\uC11C\uB3C4 \uC9C0\uB8B0\uAC00 \uB420 \uC218 \uC5C6\uC5C8\uC2B5\uB2C8\uB2E4.",
-      en: "No board that satisfies all revealed numbers and the total mine count can place a mine at row {row}, column {col}."
+      ko: "\uD589\xA0{row}, \uC5F4\xA0{col}\uC740(\uB294) \uACF5\uAC1C\uB41C \uBAA8\uB4E0 \uC22B\uC790\uC640 \uC804\uCCB4 \uC9C0\uB8B0 \uC218\uC5D0 \uB9DE\uB294 \uC5B4\uB5A4 \uBC30\uCE58\uC5D0\uC11C\uB3C4 \uC9C0\uB8B0\uAC00 \uB420 \uC218 \uC5C6\uC5C8\uC2B5\uB2C8\uB2E4.",
+      en: "No board that satisfies all revealed numbers and the total mine count can place a mine at row\xA0{row}, column\xA0{col}."
     },
     "hint.explainIncomplete": {
-      ko: "\uD589 {row}, \uC5F4 {col}\uC740(\uB294) \uACF5\uAC1C \uC815\uBCF4\uC758 \uC81C\uC57D \uC804\uD30C\uB9CC\uC73C\uB85C \uC548\uC804\uC774 \uC99D\uBA85\uB418\uC5C8\uC2B5\uB2C8\uB2E4. \uD0D0\uC0C9\uC774 \uBBF8\uC644\uB8CC\uC5EC\uB3C4 \uBBF8\uC644\uB8CC \uACB0\uACFC \uC790\uCCB4\uB97C \uC99D\uAC70\uB85C \uC0AC\uC6A9\uD558\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4.",
-      en: "Public constraints proved row {row}, column {col} safe during propagation. An unfinished search was not itself treated as proof."
+      ko: "\uD589\xA0{row}, \uC5F4\xA0{col}\uC740(\uB294) \uACF5\uAC1C \uC815\uBCF4\uC758 \uC81C\uC57D \uC804\uD30C\uB9CC\uC73C\uB85C \uC548\uC804\uC774 \uC99D\uBA85\uB418\uC5C8\uC2B5\uB2C8\uB2E4. \uD0D0\uC0C9\uC774 \uBBF8\uC644\uB8CC\uC5EC\uB3C4 \uBBF8\uC644\uB8CC \uACB0\uACFC \uC790\uCCB4\uB97C \uC99D\uAC70\uB85C \uC0AC\uC6A9\uD558\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4.",
+      en: "Public constraints proved row\xA0{row}, column\xA0{col} safe during propagation. An unfinished search was not itself treated as proof."
     },
-    "hint.clue": { ko: "\uD589 {row}, \uC5F4 {col}: {count}", en: "row {row}, column {col}: {count}" },
+    "hint.clue": { ko: "\uD589\xA0{row}, \uC5F4\xA0{col}:\xA0{count}", en: "row\xA0{row}, column\xA0{col}:\xA0{count}" },
     "hint.noNearbyClues": {
       ko: "\uBC14\uB85C \uC778\uC811\uD55C \uACF5\uAC1C \uC22B\uC790\uB294 \uC5C6\uC2B5\uB2C8\uB2E4. \uB2E4\uB978 \uACF5\uAC1C \uC22B\uC790\uB4E4\uACFC \uC804\uCCB4 \uC9C0\uB8B0 \uC218\uAC00 \uD568\uAED8 \uC774 \uACB0\uB860\uC744 \uB4B7\uBC1B\uCE68\uD569\uB2C8\uB2E4.",
       en: "No revealed number is directly adjacent. Other revealed numbers and the total mine count support this conclusion."
@@ -2220,7 +2224,7 @@ button {
       ko: "\uBC14\uB85C \uC778\uC811\uD55C \uACF5\uAC1C \uC22B\uC790(\uC8FC\uBCC0 \uC815\uBCF4): {clues}. \uB2E4\uB978 \uACF5\uAC1C \uC22B\uC790\uC640 \uC804\uCCB4 \uC9C0\uB8B0 \uC218\uB3C4 \uD568\uAED8 \uAC80\uD1A0\uD588\uC2B5\uB2C8\uB2E4.",
       en: "Adjacent revealed numbers (local context): {clues}. Other revealed numbers and the total mine count were also checked."
     },
-    "hint.totalMines": { ko: "\uC804\uCCB4 \uC9C0\uB8B0 \uC218: {count}\uAC1C. {context} \uAE43\uBC1C\uC740 \uC815\uB2F5\uC774\uB77C\uACE0 \uAC00\uC815\uD558\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.", en: "Total mines: {count}. {context} Flags are not assumed to be correct." },
+    "hint.totalMines": { ko: "\uC804\uCCB4 \uC9C0\uB8B0 \uC218:\xA0{count}\uAC1C. {context} \uAE43\uBC1C\uC740 \uC815\uB2F5\uC774\uB77C\uACE0 \uAC00\uC815\uD558\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.", en: "Total mines:\xA0{count}. {context} Flags are not assumed to be correct." },
     "hint.classicFirst": { ko: "\uD074\uB798\uC2DD \uBAA8\uB4DC\uC785\uB2C8\uB2E4. \uC544\uBB34 \uB2EB\uD78C \uCE78\uC774\uB098 \uC5F4\uBA74 \uADF8 \uCE78\uC774 \uC548\uC804\uD55C \uBCF4\uB4DC\uAC00 \uC0DD\uC131\uB429\uB2C8\uB2E4. \uCCAB \uACF5\uAC1C \uC804\uC5D0\uB294 \uAE43\uBC1C \uBAA8\uB4DC\uC640 \uD78C\uD2B8\uB97C \uC0AC\uC6A9\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.", en: "Classic mode: reveal any closed tile to generate a board where that tile is safe. Flags and hints are unavailable before the first reveal." },
     "guidance.preparing": { ko: "\uACE0\uC815\uB41C \uBCF4\uB4DC\uC5D0\uC11C \uC790\uB3D9 \uACF5\uAC1C\uB97C \uC900\uBE44\uD558\uACE0 \uC788\uC2B5\uB2C8\uB2E4.", en: "Preparing automatic reveals on the fixed board." },
     "guidance.playing": { ko: "\uC9C4\uD589 \uC911\uC785\uB2C8\uB2E4. \uC5F4\uB9B0 \uC22B\uC790\uC640 \uB0A8\uC740 \uC9C0\uB8B0 \uCD94\uC815\uCE58\uB97C \uCC38\uACE0\uD558\uC138\uC694.", en: "Game in progress. Use the revealed numbers and estimated mines remaining." },

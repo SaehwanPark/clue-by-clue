@@ -10,13 +10,15 @@ The initial release is `v0.1.0`. Small fixes increment the patch by `0.0.1` (for
 `v0.3.0`); a major release or compatibility change uses `1.0.0`. Keep the package version,
 changelog, Git tag, and GitHub release aligned.
 
-## Unreleased — GitHub issue #18
+## Released v0.3.1 — GitHub issue #18
 
 - Efficiency is a completion metric: show it only for timed human wins with a valid 3BV numerator
   and input denominator. Do not display it after a loss, where whole-board 3BV divided by the
   player's partial inputs would misrepresent the failed run.
 - Tile reveal and flag marking use Kenney UI Audio's `click1` and `switch13` CC0 samples, replacing
   the previous action cues. Both are lowered to 75% of their source sample rate for repeated play.
+- The Korean tagline is “더이상의 운빨컵 지뢰찾기는 그만!” Localized panels preserve label/value pairs
+  during wrapping and break Korean text at word boundaries.
 
 ## Outcome
 
