@@ -1,12 +1,19 @@
 import { expect, test } from "@playwright/test";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { generateBoard } from "../src/domain/board.js";
+import { totalThreeBV } from "../src/metrics/threeBV.js";
 
 function embeddedWavSampleRate(source: string | undefined): number {
   if (source === undefined || !source.startsWith("data:audio/wav;base64,")) {
     throw new Error("expected an embedded WAV data URL");
   }
   return Buffer.from(source.slice("data:audio/wav;base64,".length), "base64").readUInt32LE(24);
+}
+
+function embeddedWavDataUrl(assetPath: string): string {
+  return `data:audio/wav;base64,${readFileSync(resolve(assetPath)).toString("base64")}`;
 }
 
 test("offline artifact runs auto-start and Worker-backed hints without leaking truth", async ({ page }) => {
@@ -373,6 +380,46 @@ test("pauses the clock and fully covers the board until resumed", async ({ page 
   await expect.poll(() => page.locator("#timer-value").textContent()).not.toBe(frozen);
 });
 
+test("does not show efficiency after a loss", async ({ page }) => {
+  const seed = 12_345;
+  const width = 9;
+  const height = 9;
+  const mines = 10;
+  const firstReveal = { row: 4, col: 4 };
+  const truth = generateBoard(
+    { mode: "classic", width, height, mines, firstReveal },
+    seed,
+  );
+  const mineIndex = truth.mines.findIndex((isMine) => isMine === 1);
+  const totalBV = totalThreeBV(truth);
+  expect(totalBV / 2).toBeGreaterThan(1);
+  expect(mineIndex).toBeGreaterThanOrEqual(0);
+
+  await page.addInitScript((fixedSeed: number) => {
+    Object.defineProperty(window.crypto, "getRandomValues", {
+      configurable: true,
+      value(values: Uint32Array) {
+        values[0] = fixedSeed;
+        return values;
+      },
+    });
+  }, seed);
+  await page.goto(pathToFileURL(resolve("dist/minesweeper.html")).href);
+  await expect(page.locator("#auto-start-report")).toContainText("자동 시작:", { timeout: 30_000 });
+  await page.locator("#difficulty").selectOption("custom");
+  await page.locator("#custom-width").fill(String(width));
+  await page.locator("#custom-height").fill(String(height));
+  await page.locator("#custom-mines").fill(String(mines));
+  await page.locator("#auto-start-enabled").uncheck();
+  await page.locator("#new-game").click();
+  await page.locator(".cell").nth(firstReveal.row * width + firstReveal.col).click();
+  await expect(page.locator("#status-value")).toHaveText("진행 중");
+  await page.locator(".cell").nth(mineIndex).click();
+  await expect(page.locator("#status-value")).toHaveText("패배");
+  await expect(page.locator("#result-stats")).toContainText("입력2 (유효 2 / 낭비 0)");
+  await expect(page.locator("#result-stats")).not.toContainText("효율");
+});
+
 test("summarizes undiscovered mines and sorts high scores by 3BV and efficiency", async ({ page }) => {
   await page.goto(pathToFileURL(resolve("dist/minesweeper.html")).href);
   await expect(page.locator("#auto-start-report")).toContainText("자동 시작:", { timeout: 30_000 });
@@ -571,7 +618,9 @@ test("maps tile actions and outcomes to stable, distinct sounds", async ({ page 
   expect(lossCue).toBeDefined();
   expect(victoryCue).toBeDefined();
   expect(new Set([revealCue, flagCue, lossCue, victoryCue]).size).toBe(4);
-  // Reinterpreting the original 44.1 kHz sample data at 75% of its rate lowers pitch by about five semitones.
+  expect(revealCue).toBe(embeddedWavDataUrl("src/assets/kenney-ui-click1-low.wav"));
+  expect(flagCue).toBe(embeddedWavDataUrl("src/assets/kenney-ui-switch13-low.wav"));
+  // The frequent action cues play at 75% of their 44.1 kHz source rate, lowering pitch by about five semitones.
   expect(embeddedWavSampleRate(revealCue)).toBe(33_075);
   expect(embeddedWavSampleRate(flagCue)).toBe(33_075);
   expect(embeddedWavSampleRate(lossCue)).toBe(44_100);

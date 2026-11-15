@@ -5,6 +5,16 @@ semantic versioning for rules, metrics, generator, and solver contracts.
 
 ## [Unreleased]
 
+### Changed
+
+- Replaced tile-reveal and flag-toggle sounds with Kenney UI Audio's `click1` and `switch13` CC0
+  samples, lowered to 75% sample rate for less fatiguing repeated playback.
+
+### Fixed
+
+- Efficiency is now shown only for timed wins with available metrics; failed games no longer display
+  whole-board 3BV divided by a few inputs as a misleading percentage.
+
 ## [0.3.0] - 2026-11-14
 
 ### Added

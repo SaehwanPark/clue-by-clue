@@ -837,8 +837,12 @@ export class MinesweeperApp {
             ? this.t("result.threeBV", { total: threeBV, remaining })
             : String(threeBV),
         ]);
-        const efficiency = this.efficiencyOf(this.game.inputs.total);
-        items.push([this.t("result.efficiency"), efficiency === null ? "—" : formatEfficiency(efficiency)]);
+        if (this.game.status.kind === "won") {
+          const efficiency = this.efficiencyOf(this.game.inputs.total);
+          if (efficiency !== null) {
+            items.push([this.t("result.efficiency"), formatEfficiency(efficiency)]);
+          }
+        }
       }
       if (this.game.status.kind === "won" && this.game.startedAt === null) {
         items.push([this.t("result.label.record"), this.t("result.untimed")]);
