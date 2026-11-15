@@ -666,6 +666,21 @@ test("plays embedded Ogg background music natively and fades it on toggle", asyn
   expect(track?.duration).toBeGreaterThan(10);
   expect(track?.error).toBeNull();
 
+  // Force the active voice near the end. A partner voice must start and crossfade instead of
+  // exposing the native media-loop seam.
+  await page.evaluate(() => {
+    const first = (window as Window & { __musicTracks?: HTMLAudioElement[] }).__musicTracks?.[0];
+    if (first !== undefined) first.currentTime = first.duration - 0.4;
+  });
+  await expect.poll(() => page.evaluate(() =>
+    (window as Window & { __musicTracks?: HTMLAudioElement[] }).__musicTracks?.length ?? 0,
+  )).toBeGreaterThanOrEqual(2);
+  await expect.poll(() => page.evaluate(() => {
+    const tracks = (window as Window & { __musicTracks?: HTMLAudioElement[] }).__musicTracks ?? [];
+    const partner = tracks[tracks.length - 1];
+    return partner !== undefined && !partner.paused && partner.volume > 0 && partner.currentTime > 0;
+  })).toBe(true);
+
   await page.locator("#music-button").click();
   await expect(page.locator("#music-button")).toHaveAttribute("aria-pressed", "false");
   await expect.poll(() => page.evaluate(() => {
