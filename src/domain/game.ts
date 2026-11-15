@@ -372,9 +372,8 @@ export function chordTile(game: Game, coord: Coord, now: number): Game {
   if (game.status.kind !== "playing" || game.truth === null) return game;
   const truth = game.truth;
   const index = toIndex(truth.grid, coord);
-  const counted = countInput(game, now);
   if (game.revealed[index] !== 1) {
-    return wasteInput(counted);
+    return wasteInput(countInput(game, now));
   }
   const adjacent = truth.adjacent[index] ?? 0;
   const neighbors = neighborsOf(truth.grid, index);
@@ -387,10 +386,13 @@ export function chordTile(game: Game, coord: Coord, now: number): Game {
       candidates.push(neighbor);
     }
   }
+  // Clicking an open number whose flags do not match, or that has nothing left to open, is a
+  // misclick rather than a wasted board input. It must not start the timer or change counters.
   if (flagCount !== adjacent || candidates.length === 0) {
-    return wasteInput(counted);
+    return game;
   }
 
+  const counted = countInput(game, now);
   // Validate the entire chord before opening anything. Loss wins over a simultaneous victory,
   // regardless of candidate iteration order.
   const exploded = candidates.filter((candidate) => isMine(truth, candidate));

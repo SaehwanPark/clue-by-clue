@@ -18,3 +18,17 @@ license notices. Each event uses a fixed cue; the in-game sound toggle controls 
 Recreate either lowered action WAV with
 `ffmpeg -i SOURCE.ogg -af "asetrate=33075" -c:a pcm_s16le OUTPUT.wav` (75% of the original
 44,100 Hz sample rate, about five semitones lower).
+
+# Background music
+
+The three progress-phase loops are derived from Juhani Junkala's CC0
+[5 Action Chiptunes](https://opengameart.org/content/5-chiptunes-action) pack. The originals are
+44.1 kHz stereo WAV files; the embedded copies are stereo Vorbis at quality level 1 to keep the
+single-file build compact.
+
+- `juhani-title-screen.ogg` — calm phase, from `Title Screen.wav`.
+- `juhani-level-1.ogg` — steady phase, from `Level 1.wav`.
+- `juhani-level-3.ogg` — intense phase, from `Level 3.wav`.
+
+`juhani-junkala-LICENSE.txt` preserves the author's CC0 notice and source information. The music
+toggle is independent of the effect-sound toggle, and playback begins only after a user gesture.

@@ -3,12 +3,12 @@
 ## Checks
 
 - `npm run typecheck` — pass.
-- `npm test` — pass (13 files, 119 tests).
+- `npm test` — pass (14 files, 124 tests).
 - `npm run benchmark:solver` — pass; 144 deterministic snapshots measured (see the issue #6
   results below).
-- `npm run build` — pass; generated `dist/minesweeper.html` (444,682 bytes). No external URLs,
+- `npm run build` — pass; generated `dist/minesweeper.html` (2,560,404 bytes). No external URLs,
   script/style references, or imports were found in the artifact.
-- `npm run test:browser` — pass (14 Playwright smoke tests) against the generated artifact opened
+- `npm run test:browser` — pass (16 Playwright smoke tests) against the generated artifact opened
   directly from `file://` with the Playwright-managed Chromium build.
 - Clean install — `npm ci` without flags passed in a fresh directory with npm 11.21.2 and npm
   12.2.2. `npm ls esbuild` resolves one 0.28.2 used by both the root build and Vite.
@@ -20,12 +20,31 @@ Worker-backed hints, cancellation of a pending hint when board input changes the
 mine-truth isolation, a local score after a timed human victory, board-configuration filtering and
 separate rescue/no-rescue score tracks, reload persistence, flag mode disabled before the classic
 first reveal, a multi-input victory with fractional elapsed time surviving reload, exclusion of a
-hint-only untimed victory, hiding efficiency after a loss, responsive panel wrapping at six viewport
-widths without splitting metric/value groups, distinct colors for numbers 1–8, sound
-playback/toggle behavior, stable sounds for flag, reveal, loss, and victory with native playback,
-a congratulatory victory dialog with run statistics, a non-covering deduced-hint explanation with highlighted clues,
+hint-only untimed victory, hiding efficiency after a loss, non-counted chord misclicks, responsive
+panel wrapping at six viewport widths without splitting metric/value groups, distinct colors for
+numbers 1–8, sound playback/toggle behavior, Ogg background-music playback and its separate toggle,
+stable sounds for flag, reveal, loss, and victory with native playback, a congratulatory victory
+dialog with run statistics, a non-covering deduced-hint explanation with highlighted clues,
 Korean-default/English UI and saved language preference, no external requests, and no page or
 console errors.
+
+## v0.3.2 issue #21 verification
+
+- An open-number click with a mismatched adjacent flag count or no closed neighbours returns the
+  same game object. Unit tests assert unchanged inputs and `startedAt`; the browser regression wins
+  a 3×3 / 1 board after a misclick and checks `입력1 (유효 1 / 낭비 0)` in the result.
+- The tagline checks use “답답함을 줄여서 더 재미있어진 지뢰찾기” and its English counterpart.
+- The browser smoke test records Ogg media playback separately from WAV effect cues, confirms a
+  user gesture starts the soundtrack, verifies native Chromium decoding/playback (`readyState`
+  4, advancing time, no media error), and checks that `배경 음악` fades it out independently.
+  Phase thresholds and handoff-relative progress are covered by unit tests. Music fades out while
+  paused, after a win/loss, and while disabled; it never runs before a user gesture.
+- The artifact grew from 444,682 bytes to 2,560,404 bytes because the three Ogg loops are embedded.
+  The browser test still observes no external network requests.
+- `package.json`, `package-lock.json`, `CHANGELOG.md`, and the release specs identify version
+  `v0.3.2`; the release artifact is checked in as `dist/minesweeper.html`.
+- Browser verification used Playwright 1.65.0 / Chromium 158.0.8127.18. Firefox is not configured
+  in the Playwright project and was not tested.
 
 ## Issue #16/#18 sound verification
 

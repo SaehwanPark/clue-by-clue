@@ -1,0 +1,19 @@
+5 Action Chiptunes by Juhani Junkala
+====================================
+
+Source: https://opengameart.org/content/5-chiptunes-action
+Author: Juhani Junkala (https://juhani.junkala.com/)
+License: Creative Commons Zero (CC0 1.0)
+https://creativecommons.org/publicdomain/zero/1.0/
+
+The author's original notice:
+
+  These music tracks have been released under CC0 creative commons license.
+  You can do anything you want with these tunes.
+
+The three embedded tracks are derived from the original WAV files by downmixing
+to stereo Vorbis at quality level 1 for the single-file build:
+
+- juhani-title-screen.ogg  <- "Title Screen.wav"
+- juhani-level-1.ogg       <- "Level 1.wav"
+- juhani-level-3.ogg       <- "Level 3.wav"

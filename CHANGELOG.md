@@ -5,6 +5,22 @@ semantic versioning for rules, metrics, generator, and solver contracts.
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-11-15
+
+### Added
+
+- Added an embedded CC0 background soundtrack by Juhani Junkala. The music starts calmly, moves
+  through three progress phases as safe tiles are opened, fades out on pause or game end, and has
+  its own `배경 음악` / `Music` toggle separate from effect sounds.
+
+### Changed
+
+- Replaced the Korean tagline with “답답함을 줄여서 더 재미있어진 지뢰찾기” and updated the English
+  counterpart.
+- Clicking an open number whose adjacent flags do not match its value, or that has no closed
+  neighbours left, is now a non-counted misclick: the game explains it without adding a wasted
+  input or starting the timer.
+
 ## [0.3.1] - 2026-11-15
 
 ### Changed
