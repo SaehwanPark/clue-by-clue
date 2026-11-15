@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { generateBoard } from "../src/domain/board.js";
 import { totalThreeBV } from "../src/metrics/threeBV.js";
+import { translate } from "../src/ui/i18n.js";
 
 function embeddedWavSampleRate(source: string | undefined): number {
   if (source === undefined || !source.startsWith("data:audio/wav;base64,")) {
@@ -262,7 +263,7 @@ test("persists a multi-input win with fractional elapsed time across reload", as
     hasText: "3×3 · 지뢰 1 · 클래식",
   });
   await expect(persistedScore).toHaveCount(1);
-  await expect(persistedScore).toContainText(/효율 \d+\.\d+%/);
+  await expect(persistedScore).toContainText(/효율\s+\d+\.\d+%/);
 });
 
 test("shows local high scores after a human victory", async ({ page }) => {
@@ -449,6 +450,98 @@ test("summarizes undiscovered mines and sorts high scores by 3BV and efficiency"
   await expect(score.locator("strong")).toHaveText("1. 효율 100.0%");
 });
 
+test("preserves grouped values while panels wrap at responsive widths", async ({ page }) => {
+  expect(translate("ko", "result.threeBV", { total: 179, remaining: 171 })).toBe(
+    "전체\u00a0179, 잔여\u00a0171",
+  );
+  expect(translate("en", "result.threeBV", { total: 179, remaining: 171 })).toBe(
+    "total\u00a0179, remaining\u00a0171",
+  );
+
+  await page.addInitScript(() => {
+    localStorage.setItem("shp-minesweeper.high-scores.v1", JSON.stringify({
+      schemaVersion: 1,
+      scores: [{
+        wonAt: "2026-11-15T00:00:00.000Z",
+        elapsedMs: 5_000,
+        width: 30,
+        height: 16,
+        mines: 99,
+        startMode: "auto",
+        autoStartSettings: { targetSafeCount: 10, clickLimit: 20 },
+        autoClicks: 10,
+        deducedHints: 1,
+        rescueHints: 0,
+        threeBV: 179,
+        remainingThreeBV: 171,
+        inputs: 100,
+      }],
+    }));
+  });
+  await page.goto(pathToFileURL(resolve("dist/minesweeper.html")).href);
+  await expect(page.locator(".hero p")).toHaveText("더이상의 운빨컵 지뢰찾기는 그만!");
+  await page.locator("#high-scores-button").click();
+
+  const details = page.locator("#no-rescue-high-score-list li span").first();
+  await expect(details).toContainText("3BV");
+  const states = [];
+  for (const width of [320, 390, 560, 700, 1024, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    states.push(await details.evaluate((element) => {
+      const node = element.firstChild;
+      if (!(node instanceof Text)) throw new Error("expected score details text");
+      const text = node.textContent;
+      const fragmentCount = (fragment: string): number => {
+        const start = text.indexOf(fragment);
+        if (start < 0) return 0;
+        const range = document.createRange();
+        range.setStart(node, start);
+        range.setEnd(node, start + fragment.length);
+        return range.getClientRects().length;
+      };
+      const all = document.createRange();
+      all.selectNodeContents(element);
+      const dialog = document.querySelector<HTMLDialogElement>("#high-scores-dialog");
+      if (dialog === null) throw new Error("missing high scores dialog");
+      return {
+        lineCount: all.getClientRects().length,
+        valueGroups: [fragmentCount("3BV\u00a0179,"), fragmentCount("잔여\u00a0171")],
+        pageOverflows: document.documentElement.scrollWidth > window.innerWidth,
+        dialogOverflows: dialog.scrollWidth > dialog.clientWidth + 1,
+        wordBreak: getComputedStyle(document.querySelector(".app-shell")!).wordBreak,
+      };
+    }));
+  }
+
+  expect(states[0]?.lineCount).toBeGreaterThan(states.at(-1)?.lineCount ?? 0);
+  expect(states.every((state) =>
+    state.valueGroups.every((count) => count === 1) &&
+    !state.pageOverflows &&
+    !state.dialogOverflows &&
+    state.wordBreak === "keep-all",
+  )).toBe(true);
+
+  await page.locator("#high-scores-close").click();
+  await page.locator("#language-select").selectOption("en");
+  await page.locator("#high-scores-button").click();
+  expect(await details.textContent()).toContain("3BV\u00a0179, remaining\u00a0171");
+  await page.setViewportSize({ width: 320, height: 900 });
+  const englishGroups = await details.evaluate((element) => {
+    const node = element.firstChild;
+    if (!(node instanceof Text)) throw new Error("expected score details text");
+    const text = node.textContent ?? "";
+    return ["3BV\u00a0179,", "remaining\u00a0171"].map((fragment) => {
+      const start = text.indexOf(fragment);
+      if (start < 0) return 0;
+      const range = document.createRange();
+      range.setStart(node, start);
+      range.setEnd(node, start + fragment.length);
+      return range.getClientRects().length;
+    });
+  });
+  expect(englishGroups).toEqual([1, 1]);
+});
+
 test("switches the complete UI to English and remembers the language choice", async ({ page }) => {
   await page.goto(pathToFileURL(resolve("dist/minesweeper.html")).href);
   await expect(page.locator("#auto-start-report")).toContainText("자동 시작:", { timeout: 30_000 });
@@ -459,6 +552,7 @@ test("switches the complete UI to English and remembers the language choice", as
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await expect(page).toHaveTitle("Clue by Clue · Offline Minesweeper");
   await expect(page.locator("#new-game")).toHaveText("New game");
+  await expect(page.locator(".hero p")).toHaveText("Less luck, more logic in Minesweeper.");
   await expect(page.locator("#hint-button")).toHaveText("Hint");
   await expect(page.locator("#settings-title")).toHaveText("New game settings");
   await expect(page.locator("#difficulty option[value=beginner]")).toHaveText("Beginner · 9×9 / 10");

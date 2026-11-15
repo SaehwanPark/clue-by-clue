@@ -5,10 +5,14 @@ semantic versioning for rules, metrics, generator, and solver contracts.
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-11-15
+
 ### Changed
 
 - Replaced tile-reveal and flag-toggle sounds with Kenney UI Audio's `click1` and `switch13` CC0
   samples, lowered to 75% sample rate for less fatiguing repeated playback.
+- Replaced the tagline with “더이상의 운빨컵 지뢰찾기는 그만!” and applied consistent responsive
+  wrapping: Korean text breaks at word boundaries, while label/value pairs stay together.
 
 ### Fixed
 
