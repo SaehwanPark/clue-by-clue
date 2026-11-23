@@ -55,6 +55,8 @@ import { translate, type Language, type MessageId } from "./i18n.js";
 
 type Tone = "neutral" | "success" | "warning" | "error";
 
+const HIGH_SCORE_DISPLAY_LIMIT = 5;
+
 interface Notice {
   readonly text: string;
   readonly tone: Tone;
@@ -1059,13 +1061,19 @@ export class MinesweeperApp {
     const sort = this.highScoreSortSelect.value as HighScoreSort;
     this.renderHighScoreTrack(
       this.noRescueHighScoreList,
-      sortHighScores(selectedScores.filter((score) => score.rescueHints === 0), sort).slice(0, 20),
+      sortHighScores(selectedScores.filter((score) => score.rescueHints === 0), sort).slice(
+        0,
+        HIGH_SCORE_DISPLAY_LIMIT,
+      ),
       this.t("highScores.emptyNoRescue"),
       sort,
     );
     this.renderHighScoreTrack(
       this.rescueHighScoreList,
-      sortHighScores(selectedScores.filter((score) => score.rescueHints > 0), sort).slice(0, 20),
+      sortHighScores(selectedScores.filter((score) => score.rescueHints > 0), sort).slice(
+        0,
+        HIGH_SCORE_DISPLAY_LIMIT,
+      ),
       this.t("highScores.emptyRescue"),
       sort,
     );

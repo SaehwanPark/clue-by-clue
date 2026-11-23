@@ -11,6 +11,11 @@ semantic versioning for rules, metrics, generator, and solver contracts.
   a revealed clue has a matching adjacent flag count and at least one closed neighbour. The mode
   is off by default; the flag-count condition is a stopping cue, not a solver proof.
 
+### Changed
+
+- High-score views now show the top five records per rescue/no-rescue track according to the
+  selected time, 3BV, or efficiency sort. The stored score history is unchanged.
+
 ## [0.3.3] - 2026-11-15
 
 ### Fixed
