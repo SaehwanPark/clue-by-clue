@@ -6,9 +6,9 @@
 - `npm test` — pass (14 files, 127 tests).
 - `npm run benchmark:solver` — pass; 144 deterministic snapshots measured (see the issue #6
   results below).
-- `npm run build` — pass; generated `dist/minesweeper.html` (2,569,821 bytes). No external URLs,
+- `npm run build` — pass; generated `dist/minesweeper.html` (2,569,961 bytes). No external URLs,
   script/style references, or imports were found in the artifact.
-- `npm run test:browser` — pass (17 Playwright smoke tests) against the generated artifact opened
+- `npm run test:browser` — pass (18 Playwright smoke tests) against the generated artifact opened
   directly from `file://` with the Playwright-managed Chromium build.
 - Clean install — `npm ci` without flags passed in a fresh directory with npm 11.21.2 and npm
   12.2.2. `npm ls esbuild` resolves one 0.28.2 used by both the root build and Vite.
@@ -25,8 +25,20 @@ panel wrapping at six viewport widths without splitting metric/value groups, dis
 numbers 1–8, sound playback/toggle behavior, Ogg background-music playback and its separate toggle,
 stable sounds for flag, reveal, loss, and victory with native playback, a congratulatory victory
 dialog with run statistics, a non-covering deduced-hint explanation with highlighted clues,
-Korean-default/English UI and saved language preference, no external requests, and no page or
-console errors.
+Korean-default/English UI and saved language preference, top-five metric-specific high-score views,
+no external requests, and no page or console errors.
+
+## Issue #26 top-five high scores
+
+- Each board configuration retains separate rescue/no-rescue tracks. The view sorts each selected
+  track by time, 3BV, or efficiency, then displays at most five entries. The existing stored limits
+  (50 per track, 500 total) and saved records are unchanged.
+- The offline browser regression seeds seven records in each track, confirms five entries remain
+  visible, and checks the top-five membership after selecting all three metrics.
+- `npm run typecheck`, `npm test` (14 files, 127 tests), `npm run build` (2,569,961-byte single
+  HTML), and `npm run test:browser` (18 tests) pass. Browser verification used Playwright 1.65.0 /
+  Chromium 158.0.8127.18 against `file://`; the smoke test observed no external requests, page
+  errors, or console errors. Firefox is not configured in Playwright and was not tested.
 
 ## Issue #24 enhanced hints
 
