@@ -5,6 +5,12 @@ semantic versioning for rules, metrics, generator, and solver contracts.
 
 ## [Unreleased]
 
+### Added
+
+- Added an optional enhanced-hint mode that applies up to 16 normal hints per click and stops when
+  a revealed clue has a matching adjacent flag count and at least one closed neighbour. The mode
+  is off by default; the flag-count condition is a stopping cue, not a solver proof.
+
 ## [0.3.3] - 2026-11-15
 
 ### Fixed

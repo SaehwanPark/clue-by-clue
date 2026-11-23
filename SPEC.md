@@ -17,6 +17,14 @@ changelog, Git tag, and GitHub release aligned.
 - Progress-phase changes, pause/resume, and the independent music toggle reuse the same fade-in and
   fade-out envelopes.
 
+## Target v0.4.0 — GitHub issue #24, enhanced hints
+
+- An optional, default-off setting repeats normal hints until a revealed clue's adjacent flag count
+  matches its number and an unflagged closed neighbour remains. The flag pattern is only a UI
+  stopping cue; it is not solver evidence.
+- Each click applies at most 16 hints. The batch stops on completion, an unavailable/error result,
+  a board change, pause, or when the option is turned off.
+
 ## Released v0.3.2 — GitHub issue #21
 
 - A chord attempt on an open number is a non-counted misclick when the adjacent flag count does not

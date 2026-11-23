@@ -34,7 +34,7 @@ import {
 } from "../adapters/highScores.js";
 import { remainingThreeBV, totalThreeBV } from "../metrics/threeBV.js";
 import { decideHint, type HintDecision, type HintUnavailableReason } from "../assist/hint.js";
-import { eligibleCandidates } from "../assist/candidates.js";
+import { eligibleCandidates, hasObviousSafeNeighbor } from "../assist/candidates.js";
 import { runAutoStart } from "../assist/autostart.js";
 import { solverInputFromSnapshot } from "../solver/snapshot.js";
 import type { SolveResult } from "../solver/types.js";
@@ -69,6 +69,8 @@ const SOLVER_WORKER_SOURCE =
   typeof __SOLVER_WORKER_SOURCE__ === "string" ? __SOLVER_WORKER_SOURCE__ : "";
 const MAX_CELL_SIZE = 30;
 const MIN_CELL_SIZE = 24;
+// Keep each activation bounded on large boards; another click can continue the next batch.
+const MAX_ENHANCED_HINT_STEPS = 16;
 
 export class MinesweeperApp {
   private language: Language = "ko";
@@ -129,6 +131,7 @@ export class MinesweeperApp {
   private readonly pauseButton: HTMLButtonElement;
   private readonly pauseOverlay: HTMLElement;
   private readonly autoStartToggle: HTMLInputElement;
+  private readonly enhancedHintToggle: HTMLInputElement;
   private readonly targetSafeInput: HTMLInputElement;
   private readonly clickLimitInput: HTMLInputElement;
   private cellButtons: HTMLButtonElement[] = [];
@@ -173,6 +176,7 @@ export class MinesweeperApp {
     this.pauseButton = mustQuery(this.root, "#pause-button");
     this.pauseOverlay = mustQuery(this.root, "#board-pause");
     this.autoStartToggle = mustQuery(this.root, "#auto-start-enabled");
+    this.enhancedHintToggle = mustQuery(this.root, "#enhanced-hint-enabled");
     this.targetSafeInput = mustQuery(this.root, "#target-safe-count");
     this.clickLimitInput = mustQuery(this.root, "#click-limit");
 
@@ -276,6 +280,7 @@ export class MinesweeperApp {
       if (value === "ko" || value === "en") this.setLanguage(value);
     });
     this.pauseButton.addEventListener("click", () => this.togglePause());
+    this.enhancedHintToggle.addEventListener("change", () => this.renderInfo());
     this.flagButton.addEventListener("click", () => {
       if (this.game.status.kind !== "playing") return;
       this.setFlagMode(!this.flagMode);
@@ -1245,74 +1250,134 @@ export class MinesweeperApp {
       this.setNotice(this.t("hint.gameUnavailable"), "warning");
       return;
     }
-    const started = this.game;
-    const snapshot = toPlayerSnapshot(started);
-    const eligible = eligibleCandidates(snapshot);
-    if (eligible.length === 0) {
-      this.showHintUnavailable("noEligibleTile");
+    const enhanced = this.enhancedHintToggle.checked;
+    if (enhanced && hasObviousSafeNeighbor(toPlayerSnapshot(this.game))) {
+      this.setNotice(this.t("hint.enhancedAlreadyReady"), "neutral");
       return;
     }
-
     const controller = new AbortController();
-    const identity = this.nextRequestId("hint");
-    this.hintRequest = { id: identity, controller };
-    this.renderInfo();
-
-    let solve: SolveResult | null = null;
-    let failure: string | null = null;
+    let appliedHints = 0;
     try {
-      const result = await this.solver.solve(
-        {
-          gameId: started.gameId,
-          boardRevision: started.revision,
-          requestId: identity,
-          input: solverInputFromSnapshot(snapshot),
-        },
-        controller.signal,
-      );
-      if (result.kind === "ok") {
-        solve = result.result;
-      } else if (result.kind === "error") {
-        failure = result.message;
+      while (this.game.status.kind === "playing") {
+        if (controller.signal.aborted) return;
+        const started = this.game;
+        const snapshot = toPlayerSnapshot(started);
+        const eligible = eligibleCandidates(snapshot);
+        if (eligible.length === 0) {
+          this.showHintUnavailable("noEligibleTile");
+          return;
+        }
+
+        const identity = this.nextRequestId("hint");
+        this.hintRequest = { id: identity, controller };
+        this.renderInfo();
+
+        let solve: SolveResult | null = null;
+        let failure: string | null = null;
+        try {
+          const result = await this.solver.solve(
+            {
+              gameId: started.gameId,
+              boardRevision: started.revision,
+              requestId: identity,
+              input: solverInputFromSnapshot(snapshot),
+            },
+            controller.signal,
+          );
+          if (result.kind === "ok") {
+            solve = result.result;
+          } else if (result.kind === "error") {
+            failure = result.message;
+          }
+        } catch (error) {
+          failure = error instanceof Error ? error.message : this.t("hint.analysisError");
+        }
+
+        if (this.hintRequest?.id !== identity) return;
+        if (
+          this.game.gameId !== started.gameId ||
+          this.game.revision !== started.revision ||
+          this.game.status.kind !== "playing"
+        ) {
+          return;
+        }
+        if (solve === null) {
+          if (enhanced && appliedHints > 0) {
+            this.setNotice(
+              this.t("hint.enhancedAnalysisError", {
+                detail: failure ?? this.t("hint.analysisError"),
+              }),
+              "warning",
+            );
+          } else {
+            this.showHintUnavailable("analysisError", failure ?? undefined);
+          }
+          return;
+        }
+
+        // Revalidate against the current game. Wasted inputs can update counters without changing
+        // the board revision, so applying to the request-start object would erase those counters.
+        const current = this.game;
+        const decision = decideHint({
+          eligible,
+          solve,
+          rngState: this.hintRngState,
+          isActuallySafe: (index) => {
+            const truth = current.truth;
+            return truth !== null && truth.mines[index] !== 1;
+          },
+        });
+        if (
+          enhanced && appliedHints > 0 &&
+          decision.kind === "unavailable"
+        ) {
+          if (decision.reason === "noSafeEligibleTile") {
+            this.setNotice(this.t("hint.enhancedNoSafe"), "neutral");
+            return;
+          }
+          if (decision.reason === "incomplete") {
+            this.setNotice(this.t("hint.enhancedIncomplete"), "warning");
+            return;
+          }
+          this.setNotice(
+            this.t("hint.enhancedAnalysisError", { detail: this.t("hint.analysisError") }),
+            "warning",
+          );
+          return;
+        }
+        if (enhanced && appliedHints > 0 && decision.kind === "inconsistent") {
+          this.setNotice(this.t("hint.enhancedInconsistent"), "error");
+          return;
+        }
+        if (!this.applyHintDecision(current, decision, solve)) return;
+
+        appliedHints += 1;
+        if (!enhanced || this.game.status.kind !== "playing") return;
+        if (!this.enhancedHintToggle.checked) return;
+        if (hasObviousSafeNeighbor(toPlayerSnapshot(this.game))) {
+          this.setNotice(this.t("hint.enhancedReady"), "success");
+          return;
+        }
+        if (appliedHints >= MAX_ENHANCED_HINT_STEPS) {
+          this.setNotice(
+            this.t("hint.enhancedLimit", { count: MAX_ENHANCED_HINT_STEPS }),
+            "neutral",
+          );
+          return;
+        }
       }
-    } catch (error) {
-      failure = error instanceof Error ? error.message : this.t("hint.analysisError");
+    } finally {
+      if (this.hintRequest?.controller === controller) {
+        this.hintRequest = null;
+        this.renderInfo();
+      }
     }
-
-    if (this.hintRequest?.id !== identity) return;
-    this.hintRequest = null;
-    if (
-      this.game.gameId !== started.gameId ||
-      this.game.revision !== started.revision ||
-      this.game.status.kind !== "playing"
-    ) {
-      this.renderInfo();
-      return;
-    }
-    if (solve === null) {
-      this.showHintUnavailable("analysisError", failure ?? undefined);
-      return;
-    }
-
-    // Revalidate against the current game. Wasted inputs can update counters without changing
-    // the board revision, so applying to the request-start object would erase those counters.
-    const current = this.game;
-    const decision = decideHint({
-      eligible,
-      solve,
-      rngState: this.hintRngState,
-      isActuallySafe: (index) => {
-        const truth = current.truth;
-        return truth !== null && truth.mines[index] !== 1;
-      },
-    });
-    this.applyHintDecision(current, decision, solve);
   }
 
-  private applyHintDecision(current: Game, decision: HintDecision, solve: SolveResult): void {
+  private applyHintDecision(current: Game, decision: HintDecision, solve: SolveResult): boolean {
     if (decision.kind === "unavailable") {
       this.showHintUnavailable(decision.reason);
-      return;
+      return false;
     }
     if (decision.kind === "inconsistent") {
       this.setNotice(
@@ -1320,7 +1385,7 @@ export class MinesweeperApp {
         "error",
       );
       this.renderInfo();
-      return;
+      return false;
     }
 
     const beforeOpened = countRevealed(current.revealed);
@@ -1336,7 +1401,7 @@ export class MinesweeperApp {
         "error",
       );
       this.renderInfo();
-      return;
+      return false;
     }
 
     this.hintRngState = decision.rngState;
@@ -1366,6 +1431,7 @@ export class MinesweeperApp {
     } else {
       this.setNotice(message, decision.kind === "deduced" ? "success" : "warning");
     }
+    return true;
   }
 
   private showHintUnavailable(reason: HintUnavailableReason, detail?: string): void {
@@ -1557,6 +1623,10 @@ const LAYOUT = `
           <p class="hint-text" data-i18n="instructions.hints">힌트는 열린 칸이나 깃발에 인접한 닫힌 칸 중 공개 숫자로 안전이 증명된 칸을 먼저 엽니다. 확정할 수 없을 때만 완전한 분석 뒤 실제 안전 칸을 구제로 엽니다.</p>
           <p class="hint-text" data-i18n="instructions.mouse">우클릭으로 깃발을 꽂고, 열린 숫자를 다시 누르면 주변을 한 번에 엽니다(코드). 잘못 꽂은 깃발로 코드를 쓰면 패배합니다.</p>
           <p class="hint-text" data-i18n="instructions.touch">터치 기기에서는 ‘깃발 모드’를 켜고 칸을 눌러 깃발을 토글합니다.</p>
+          <div class="field checkbox-field">
+            <label><input id="enhanced-hint-enabled" type="checkbox" aria-describedby="enhanced-hint-help" /> <span data-i18n="settings.enhancedHint">강화 힌트 반복</span></label>
+          </div>
+          <p class="hint-text" id="enhanced-hint-help" data-i18n="instructions.enhancedHintHelp">켜면 힌트를 누를 때 숫자와 깃발 수가 맞고 닫힌 칸이 남은 단서를 만날 때까지 반복합니다. 한 번에 최대 16회이며, 깃발이 맞다는 보증은 아닙니다.</p>
         </section>
       </aside>
     </div>
