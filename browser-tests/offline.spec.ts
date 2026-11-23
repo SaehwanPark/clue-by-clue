@@ -498,6 +498,54 @@ test("summarizes undiscovered mines and sorts high scores by 3BV and efficiency"
   await expect(score.locator("strong")).toHaveText("1. 효율 100.0%");
 });
 
+test("shows the top five scores per track using the selected metric", async ({ page }) => {
+  const scores = [0, 1].flatMap((track) =>
+    Array.from({ length: 7 }, (_, index) => {
+      const rank = index + 1;
+      return {
+        wonAt: new Date(Date.UTC(2026, 0, 1, 0, 0, index)).toISOString(),
+        elapsedMs: rank * 1000,
+        width: 30,
+        height: 16,
+        mines: 99,
+        startMode: "auto",
+        autoStartSettings: { targetSafeCount: 10, clickLimit: 20 },
+        autoClicks: 1,
+        deducedHints: rank,
+        rescueHints: track,
+        threeBV: rank * 10,
+        remainingThreeBV: (8 - rank) * 10,
+        inputs: 1,
+      };
+    }),
+  );
+  await page.addInitScript((storedScores) => {
+    localStorage.setItem(
+      "shp-minesweeper.high-scores.v1",
+      JSON.stringify({ schemaVersion: 1, scores: storedScores }),
+    );
+  }, scores);
+  await page.goto(pathToFileURL(resolve("dist/minesweeper.html")).href);
+  await expect(page.locator("#auto-start-report")).toContainText("자동 시작:", { timeout: 30_000 });
+  await page.locator("#high-scores-button").click();
+
+  const noRescueList = page.locator("#no-rescue-high-score-list");
+  const rescueList = page.locator("#rescue-high-score-list");
+  const expectVisibleRanks = async (expected: number[]) => {
+    for (const list of [noRescueList, rescueList]) {
+      await expect(list.locator("li")).toHaveCount(5);
+      const rows = await list.locator("li span").allTextContents();
+      expect(rows.map((row) => Number(row.match(/힌트 추론\s+(\d+)/u)?.[1]))).toEqual(expected);
+    }
+  };
+
+  await expectVisibleRanks([1, 2, 3, 4, 5]);
+  await page.locator("#high-score-sort").selectOption("threeBV");
+  await expectVisibleRanks([7, 6, 5, 4, 3]);
+  await page.locator("#high-score-sort").selectOption("efficiency");
+  await expectVisibleRanks([1, 2, 3, 4, 5]);
+});
+
 test("preserves grouped values while panels wrap at responsive widths", async ({ page }) => {
   expect(translate("ko", "result.threeBV", { total: 179, remaining: 171 })).toBe(
     "전체\u00a0179, 잔여\u00a0171",
