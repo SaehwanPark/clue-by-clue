@@ -21,3 +21,25 @@ export function eligibleCandidates(snapshot: PlayerSnapshot): readonly number[] 
   }
   return candidates;
 }
+
+/**
+ * Detects a familiar flag-count clue pattern for ending an enhanced hint batch. It is only a UI
+ * stopping cue; the flags remain untrusted and this does not prove that the closed neighbours are
+ * safe.
+ */
+export function hasObviousSafeNeighbor(snapshot: PlayerSnapshot): boolean {
+  const grid = createGrid(snapshot.width, snapshot.height);
+  const revealed = new Map(snapshot.revealed.map((tile) => [tile.index, tile.adjacent]));
+  const flags = new Set<number>(snapshot.flags);
+
+  for (const [index, adjacent] of revealed) {
+    if (adjacent === null) continue;
+    const neighbors = neighborsOf(grid, cellIndex(index));
+    const adjacentFlags = neighbors.filter((neighbor) => flags.has(neighbor)).length;
+    if (adjacentFlags !== adjacent) continue;
+    if (neighbors.some((neighbor) => !revealed.has(neighbor) && !flags.has(neighbor))) {
+      return true;
+    }
+  }
+  return false;
+}

@@ -60,6 +60,7 @@ const messages = {
   "settings.height": { ko: "세로 (2–40)", en: "Height (2–40)" },
   "settings.mines": { ko: "지뢰 수", en: "Mines" },
   "settings.autoStart": { ko: "자동 시작 사용", en: "Enable auto-start" },
+  "settings.enhancedHint": { ko: "강화 힌트 반복", en: "Repeat hints until a clue is actionable" },
   "settings.targetSafe": { ko: "목표 안전 K", en: "Safe target K" },
   "settings.clickLimit": { ko: "자동 클릭 상한 A", en: "Auto-click limit A" },
   "settings.note": {
@@ -78,6 +79,10 @@ const messages = {
   "instructions.touch": {
     ko: "터치 기기에서는 ‘깃발 모드’를 켜고 칸을 눌러 깃발을 토글합니다.",
     en: "On touch devices, turn on flag mode and tap a tile to toggle its flag.",
+  },
+  "instructions.enhancedHintHelp": {
+    ko: "켜면 힌트를 누를 때 숫자와 깃발 수가 맞고 닫힌 칸이 남은 단서를 만날 때까지 반복합니다. 한 번에 최대 16회이며, 깃발이 맞다는 보증은 아닙니다.",
+    en: "When enabled, Hint repeats until a clue's flag count matches its number and a closed neighbor remains. It runs at most 16 hints per click; flags are not verified.",
   },
   "highScores.title": { ko: "최고 기록", en: "High scores" },
   "highScores.configLabel": { ko: "비교할 보드 설정", en: "Board configuration" },
@@ -210,6 +215,13 @@ const messages = {
   "hint.rescue": { ko: "구제 힌트: 이 주변에서 확정 안전 칸을 찾을 수 없어 안전 칸을 공개했습니다. (행\u00a0{row}, 열\u00a0{col}{cascade})", en: "Rescue hint: no proven-safe tile was available nearby, so a safe tile was opened (row\u00a0{row}, column\u00a0{col}{cascade})." },
   "hint.cascade": { ko: ", 연쇄\u00a0{count}칸", en: ", plus {count}\u00a0cascade-opened tiles" },
   "hint.winSuffix": { ko: " 모든 안전 칸을 열었습니다. 승리!", en: " All safe tiles are open. You win!" },
+  "hint.enhancedAlreadyReady": { ko: "이미 숫자와 깃발 수가 맞고 닫힌 칸이 남은 단서가 있습니다. 그 단서를 살펴보세요.", en: "A clue already has a matching flag count and a closed neighbor. Use that clue to choose your next tile." },
+  "hint.enhancedReady": { ko: "강화 힌트 완료: 숫자와 깃발 수가 맞고 닫힌 칸이 남은 단서를 찾았습니다. 그 단서에서 다음 칸을 판단해 보세요.", en: "Enhanced hints stopped at a clue with a matching flag count and a closed neighbor. Use that clue to choose your next tile." },
+  "hint.enhancedNoSafe": { ko: "현재 힌트 후보 중 더 열 안전 칸을 찾지 못했습니다. 표시한 지뢰를 확인하거나 직접 진행한 뒤 다시 시도하세요.", en: "No further safe hint tile was available here. Check your flags or make a move, then try again." },
+  "hint.enhancedIncomplete": { ko: "강화 힌트가 멈췄습니다. 이번 탐색에서는 안전을 확정하지 못했습니다. 앞서 열린 칸은 유지됩니다.", en: "Enhanced hints stopped because this search could not prove a tile safe. Previously opened tiles remain." },
+  "hint.enhancedInconsistent": { ko: "강화 힌트가 멈췄습니다. 공개 숫자와 일치하는 배치를 찾지 못했습니다. 앞서 열린 칸은 유지됩니다.", en: "Enhanced hints stopped because no board matched the revealed numbers. Previously opened tiles remain." },
+  "hint.enhancedAnalysisError": { ko: "강화 힌트를 중단했습니다: {detail} 앞서 열린 칸은 유지됩니다.", en: "Enhanced hints stopped: {detail} Previously opened tiles remain." },
+  "hint.enhancedLimit": { ko: "한 번에 최대 {count}회 힌트를 적용했습니다. 계속하려면 다시 누르세요.", en: "Applied the {count}-hint limit for this click. Click Hint again to continue." },
   "hint.noEligible": { ko: "힌트 후보가 없습니다. 열린 칸이나 깃발에 인접한 닫힌 칸이 있어야 합니다.", en: "No hint candidates. A closed tile must be next to an open tile or flag." },
   "hint.noSafe": { ko: "지금은 힌트로 열 수 있는 칸을 찾지 못했습니다. 보드는 변경되지 않았습니다.", en: "No tile can be opened by a hint right now. The board was not changed." },
   "hint.incomplete": { ko: "탐색 한도에 도달해 안전을 확정하지 못했습니다. 구제 힌트는 사용하지 않았습니다.", en: "The search limit was reached before safety could be proved. No rescue hint was used." },

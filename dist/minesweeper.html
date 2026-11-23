@@ -1680,6 +1680,21 @@ button {
     }
     return candidates;
   }
+  function hasObviousSafeNeighbor(snapshot) {
+    const grid = createGrid(snapshot.width, snapshot.height);
+    const revealed = new Map(snapshot.revealed.map((tile) => [tile.index, tile.adjacent]));
+    const flags = new Set(snapshot.flags);
+    for (const [index, adjacent] of revealed) {
+      if (adjacent === null) continue;
+      const neighbors = neighborsOf(grid, cellIndex(index));
+      const adjacentFlags = neighbors.filter((neighbor) => flags.has(neighbor)).length;
+      if (adjacentFlags !== adjacent) continue;
+      if (neighbors.some((neighbor) => !revealed.has(neighbor) && !flags.has(neighbor))) {
+        return true;
+      }
+    }
+    return false;
+  }
 
   // src/assist/autostart.ts
   async function runAutoStart(game, deps) {
@@ -2249,6 +2264,7 @@ button {
     "settings.height": { ko: "\uC138\uB85C (2\u201340)", en: "Height (2\u201340)" },
     "settings.mines": { ko: "\uC9C0\uB8B0 \uC218", en: "Mines" },
     "settings.autoStart": { ko: "\uC790\uB3D9 \uC2DC\uC791 \uC0AC\uC6A9", en: "Enable auto-start" },
+    "settings.enhancedHint": { ko: "\uAC15\uD654 \uD78C\uD2B8 \uBC18\uBCF5", en: "Repeat hints until a clue is actionable" },
     "settings.targetSafe": { ko: "\uBAA9\uD45C \uC548\uC804 K", en: "Safe target K" },
     "settings.clickLimit": { ko: "\uC790\uB3D9 \uD074\uB9AD \uC0C1\uD55C A", en: "Auto-click limit A" },
     "settings.note": {
@@ -2267,6 +2283,10 @@ button {
     "instructions.touch": {
       ko: "\uD130\uCE58 \uAE30\uAE30\uC5D0\uC11C\uB294 \u2018\uAE43\uBC1C \uBAA8\uB4DC\u2019\uB97C \uCF1C\uACE0 \uCE78\uC744 \uB20C\uB7EC \uAE43\uBC1C\uC744 \uD1A0\uAE00\uD569\uB2C8\uB2E4.",
       en: "On touch devices, turn on flag mode and tap a tile to toggle its flag."
+    },
+    "instructions.enhancedHintHelp": {
+      ko: "\uCF1C\uBA74 \uD78C\uD2B8\uB97C \uB204\uB97C \uB54C \uC22B\uC790\uC640 \uAE43\uBC1C \uC218\uAC00 \uB9DE\uACE0 \uB2EB\uD78C \uCE78\uC774 \uB0A8\uC740 \uB2E8\uC11C\uB97C \uB9CC\uB0A0 \uB54C\uAE4C\uC9C0 \uBC18\uBCF5\uD569\uB2C8\uB2E4. \uD55C \uBC88\uC5D0 \uCD5C\uB300 16\uD68C\uC774\uBA70, \uAE43\uBC1C\uC774 \uB9DE\uB2E4\uB294 \uBCF4\uC99D\uC740 \uC544\uB2D9\uB2C8\uB2E4.",
+      en: "When enabled, Hint repeats until a clue's flag count matches its number and a closed neighbor remains. It runs at most 16 hints per click; flags are not verified."
     },
     "highScores.title": { ko: "\uCD5C\uACE0 \uAE30\uB85D", en: "High scores" },
     "highScores.configLabel": { ko: "\uBE44\uAD50\uD560 \uBCF4\uB4DC \uC124\uC815", en: "Board configuration" },
@@ -2399,6 +2419,13 @@ button {
     "hint.rescue": { ko: "\uAD6C\uC81C \uD78C\uD2B8: \uC774 \uC8FC\uBCC0\uC5D0\uC11C \uD655\uC815 \uC548\uC804 \uCE78\uC744 \uCC3E\uC744 \uC218 \uC5C6\uC5B4 \uC548\uC804 \uCE78\uC744 \uACF5\uAC1C\uD588\uC2B5\uB2C8\uB2E4. (\uD589\xA0{row}, \uC5F4\xA0{col}{cascade})", en: "Rescue hint: no proven-safe tile was available nearby, so a safe tile was opened (row\xA0{row}, column\xA0{col}{cascade})." },
     "hint.cascade": { ko: ", \uC5F0\uC1C4\xA0{count}\uCE78", en: ", plus {count}\xA0cascade-opened tiles" },
     "hint.winSuffix": { ko: " \uBAA8\uB4E0 \uC548\uC804 \uCE78\uC744 \uC5F4\uC5C8\uC2B5\uB2C8\uB2E4. \uC2B9\uB9AC!", en: " All safe tiles are open. You win!" },
+    "hint.enhancedAlreadyReady": { ko: "\uC774\uBBF8 \uC22B\uC790\uC640 \uAE43\uBC1C \uC218\uAC00 \uB9DE\uACE0 \uB2EB\uD78C \uCE78\uC774 \uB0A8\uC740 \uB2E8\uC11C\uAC00 \uC788\uC2B5\uB2C8\uB2E4. \uADF8 \uB2E8\uC11C\uB97C \uC0B4\uD3B4\uBCF4\uC138\uC694.", en: "A clue already has a matching flag count and a closed neighbor. Use that clue to choose your next tile." },
+    "hint.enhancedReady": { ko: "\uAC15\uD654 \uD78C\uD2B8 \uC644\uB8CC: \uC22B\uC790\uC640 \uAE43\uBC1C \uC218\uAC00 \uB9DE\uACE0 \uB2EB\uD78C \uCE78\uC774 \uB0A8\uC740 \uB2E8\uC11C\uB97C \uCC3E\uC558\uC2B5\uB2C8\uB2E4. \uADF8 \uB2E8\uC11C\uC5D0\uC11C \uB2E4\uC74C \uCE78\uC744 \uD310\uB2E8\uD574 \uBCF4\uC138\uC694.", en: "Enhanced hints stopped at a clue with a matching flag count and a closed neighbor. Use that clue to choose your next tile." },
+    "hint.enhancedNoSafe": { ko: "\uD604\uC7AC \uD78C\uD2B8 \uD6C4\uBCF4 \uC911 \uB354 \uC5F4 \uC548\uC804 \uCE78\uC744 \uCC3E\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4. \uD45C\uC2DC\uD55C \uC9C0\uB8B0\uB97C \uD655\uC778\uD558\uAC70\uB098 \uC9C1\uC811 \uC9C4\uD589\uD55C \uB4A4 \uB2E4\uC2DC \uC2DC\uB3C4\uD558\uC138\uC694.", en: "No further safe hint tile was available here. Check your flags or make a move, then try again." },
+    "hint.enhancedIncomplete": { ko: "\uAC15\uD654 \uD78C\uD2B8\uAC00 \uBA48\uCDC4\uC2B5\uB2C8\uB2E4. \uC774\uBC88 \uD0D0\uC0C9\uC5D0\uC11C\uB294 \uC548\uC804\uC744 \uD655\uC815\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4. \uC55E\uC11C \uC5F4\uB9B0 \uCE78\uC740 \uC720\uC9C0\uB429\uB2C8\uB2E4.", en: "Enhanced hints stopped because this search could not prove a tile safe. Previously opened tiles remain." },
+    "hint.enhancedInconsistent": { ko: "\uAC15\uD654 \uD78C\uD2B8\uAC00 \uBA48\uCDC4\uC2B5\uB2C8\uB2E4. \uACF5\uAC1C \uC22B\uC790\uC640 \uC77C\uCE58\uD558\uB294 \uBC30\uCE58\uB97C \uCC3E\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4. \uC55E\uC11C \uC5F4\uB9B0 \uCE78\uC740 \uC720\uC9C0\uB429\uB2C8\uB2E4.", en: "Enhanced hints stopped because no board matched the revealed numbers. Previously opened tiles remain." },
+    "hint.enhancedAnalysisError": { ko: "\uAC15\uD654 \uD78C\uD2B8\uB97C \uC911\uB2E8\uD588\uC2B5\uB2C8\uB2E4: {detail} \uC55E\uC11C \uC5F4\uB9B0 \uCE78\uC740 \uC720\uC9C0\uB429\uB2C8\uB2E4.", en: "Enhanced hints stopped: {detail} Previously opened tiles remain." },
+    "hint.enhancedLimit": { ko: "\uD55C \uBC88\uC5D0 \uCD5C\uB300 {count}\uD68C \uD78C\uD2B8\uB97C \uC801\uC6A9\uD588\uC2B5\uB2C8\uB2E4. \uACC4\uC18D\uD558\uB824\uBA74 \uB2E4\uC2DC \uB204\uB974\uC138\uC694.", en: "Applied the {count}-hint limit for this click. Click Hint again to continue." },
     "hint.noEligible": { ko: "\uD78C\uD2B8 \uD6C4\uBCF4\uAC00 \uC5C6\uC2B5\uB2C8\uB2E4. \uC5F4\uB9B0 \uCE78\uC774\uB098 \uAE43\uBC1C\uC5D0 \uC778\uC811\uD55C \uB2EB\uD78C \uCE78\uC774 \uC788\uC5B4\uC57C \uD569\uB2C8\uB2E4.", en: "No hint candidates. A closed tile must be next to an open tile or flag." },
     "hint.noSafe": { ko: "\uC9C0\uAE08\uC740 \uD78C\uD2B8\uB85C \uC5F4 \uC218 \uC788\uB294 \uCE78\uC744 \uCC3E\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4. \uBCF4\uB4DC\uB294 \uBCC0\uACBD\uB418\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4.", en: "No tile can be opened by a hint right now. The board was not changed." },
     "hint.incomplete": { ko: "\uD0D0\uC0C9 \uD55C\uB3C4\uC5D0 \uB3C4\uB2EC\uD574 \uC548\uC804\uC744 \uD655\uC815\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4. \uAD6C\uC81C \uD78C\uD2B8\uB294 \uC0AC\uC6A9\uD558\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4.", en: "The search limit was reached before safety could be proved. No rescue hint was used." },
@@ -2441,6 +2468,7 @@ button {
   var SOLVER_WORKER_SOURCE = true ? '"use strict";\n(() => {\n  // src/solver/types.ts\n  var SOLVER_VERSION = "csp-v1";\n  var BUDGET_VERSION = "dfs200k-dp2m-v1";\n  var DEFAULT_SOLVER_BUDGET = {\n    maxDfsNodes: 2e5,\n    maxDpIterations: 2e6\n  };\n  var SolverInputError = class extends Error {\n    constructor(message) {\n      super(message);\n      this.name = "SolverInputError";\n    }\n  };\n\n  // src/domain/grid.ts\n  function assertPositiveInteger(value, name) {\n    if (!Number.isInteger(value) || value <= 0) {\n      throw new RangeError(`${name} must be a positive integer`);\n    }\n  }\n  function createGrid(width, height) {\n    assertPositiveInteger(width, "width");\n    assertPositiveInteger(height, "height");\n    const count = width * height;\n    const neighbors = [];\n    for (let row = 0; row < height; row += 1) {\n      for (let col = 0; col < width; col += 1) {\n        const adjacent = [];\n        for (let dr = -1; dr <= 1; dr += 1) {\n          for (let dc = -1; dc <= 1; dc += 1) {\n            if (dr === 0 && dc === 0) continue;\n            const nextRow = row + dr;\n            const nextCol = col + dc;\n            if (nextRow < 0 || nextRow >= height) continue;\n            if (nextCol < 0 || nextCol >= width) continue;\n            adjacent.push(cellIndex(nextRow * width + nextCol));\n          }\n        }\n        neighbors.push(adjacent);\n      }\n    }\n    return { width, height, count, neighbors };\n  }\n  function cellIndex(value) {\n    if (!Number.isInteger(value) || value < 0) {\n      throw new RangeError("cell index must be a non-negative integer");\n    }\n    return value;\n  }\n  function neighborsOf(grid, index) {\n    const adjacent = grid.neighbors[index];\n    if (adjacent === void 0) {\n      throw new RangeError("cell index is outside the grid");\n    }\n    return adjacent;\n  }\n\n  // src/solver/extract.ts\n  function extractProblem(input) {\n    validateShape(input);\n    const cellCount = input.width * input.height;\n    const revealed = new Uint8Array(cellCount);\n    const seen = /* @__PURE__ */ new Set();\n    for (const tile of input.revealedNumbers) {\n      if (seen.has(tile.index)) {\n        throw new SolverInputError("revealed cell indexes must be unique");\n      }\n      seen.add(tile.index);\n      if (!Number.isInteger(tile.adjacent) || tile.adjacent < 0 || tile.adjacent > 8) {\n        throw new SolverInputError("revealed adjacent count must be an integer in 0..8");\n      }\n      revealed[tile.index] = 1;\n    }\n    const closed = [];\n    for (let index = 0; index < cellCount; index += 1) {\n      if (revealed[index] !== 1) closed.push(index);\n    }\n    if (input.totalMines > closed.length) {\n      return { kind: "inconsistent" };\n    }\n    const grid = createGrid(input.width, input.height);\n    const normalized = /* @__PURE__ */ new Map();\n    for (const tile of input.revealedNumbers) {\n      const vars = [];\n      for (const neighbor of neighborsOf(grid, cellIndex(tile.index))) {\n        if (revealed[neighbor] !== 1) vars.push(neighbor);\n      }\n      vars.sort((a, b) => a - b);\n      if (tile.adjacent > vars.length) {\n        return { kind: "inconsistent" };\n      }\n      if (vars.length === 0) {\n        if (tile.adjacent !== 0) return { kind: "inconsistent" };\n        continue;\n      }\n      const key = vars.join(",");\n      const existing = normalized.get(key);\n      if (existing !== void 0) {\n        if (existing.sum !== tile.adjacent) return { kind: "inconsistent" };\n        continue;\n      }\n      normalized.set(key, { vars, sum: tile.adjacent });\n    }\n    const constraints = [...normalized.values()].sort(compareConstraints);\n    return {\n      kind: "ok",\n      problem: {\n        cellCount,\n        totalMines: input.totalMines,\n        closed,\n        constraints\n      }\n    };\n  }\n  function validateShape(input) {\n    if (!Number.isInteger(input.width) || input.width <= 0) {\n      throw new SolverInputError("width must be a positive integer");\n    }\n    if (!Number.isInteger(input.height) || input.height <= 0) {\n      throw new SolverInputError("height must be a positive integer");\n    }\n    const cellCount = input.width * input.height;\n    if (!Number.isInteger(input.totalMines) || input.totalMines < 0 || input.totalMines > cellCount) {\n      throw new SolverInputError("totalMines must be an integer within the board");\n    }\n    if (!Array.isArray(input.revealedNumbers)) {\n      throw new SolverInputError("revealedNumbers must be an array");\n    }\n    for (const tile of input.revealedNumbers) {\n      if (!Number.isInteger(tile.index) || tile.index < 0 || tile.index >= cellCount) {\n        throw new SolverInputError("revealed cell index is outside the board");\n      }\n    }\n  }\n  function compareConstraints(a, b) {\n    const aFirst = a.vars[0] ?? -1;\n    const bFirst = b.vars[0] ?? -1;\n    if (aFirst !== bFirst) return aFirst - bFirst;\n    if (a.vars.length !== b.vars.length) return a.vars.length - b.vars.length;\n    return a.sum - b.sum;\n  }\n\n  // src/solver/solver.ts\n  function solve(input, budget = DEFAULT_SOLVER_BUDGET) {\n    const extracted = extractProblem(input);\n    if (extracted.kind === "inconsistent") {\n      return inconsistentResult(emptyMeter(budget));\n    }\n    return solveProblem(extracted.problem, budget);\n  }\n  function solveProblem(problem, budget = DEFAULT_SOLVER_BUDGET) {\n    const meter = emptyMeter(budget);\n    const normalized = normalizeProblem(problem);\n    if (normalized.kind === "inconsistent") {\n      return inconsistentResult(meter);\n    }\n    const propagation = propagate(normalized.problem);\n    if (propagation.kind === "inconsistent") {\n      return inconsistentResult(meter);\n    }\n    const { problem: reduced, fixedSafe, fixedMines, unknown } = propagation;\n    if (unknown.length === 0) {\n      return completeResult(fixedSafe, fixedMines, meter);\n    }\n    const split = splitComponents(unknown, reduced.constraints);\n    const remainingMines = reduced.totalMines - fixedMines.length;\n    const components = [];\n    for (const component of split.components) {\n      const enumerated = enumerateComponent(component, remainingMines, meter, budget);\n      if (enumerated === null) {\n        return incompleteResult(fixedSafe, fixedMines, meter);\n      }\n      if (enumerated.possibleKs.size === 0) {\n        return inconsistentResult(meter);\n      }\n      components.push(enumerated);\n    }\n    const joined = joinComponents(\n      components,\n      split.outsideVars,\n      remainingMines,\n      meter,\n      budget\n    );\n    if (joined === "aborted") {\n      return incompleteResult(fixedSafe, fixedMines, meter);\n    }\n    if (joined === "inconsistent") {\n      return inconsistentResult(meter);\n    }\n    const safe = new Set(fixedSafe);\n    const mines = new Set(fixedMines);\n    for (const index of joined.safe) safe.add(index);\n    for (const index of joined.mines) mines.add(index);\n    return completeResult([...safe], [...mines], meter);\n  }\n  function normalizeProblem(problem) {\n    if (!Number.isInteger(problem.cellCount) || problem.cellCount <= 0) {\n      throw new SolverInputError("cellCount must be a positive integer");\n    }\n    if (!Number.isInteger(problem.totalMines) || problem.totalMines < 0) {\n      throw new SolverInputError("totalMines must be a non-negative integer");\n    }\n    const closedSet = /* @__PURE__ */ new Set();\n    for (const index of problem.closed) {\n      if (!Number.isInteger(index) || index < 0 || index >= problem.cellCount) {\n        throw new SolverInputError("closed cell index is outside the board");\n      }\n      if (closedSet.has(index)) throw new SolverInputError("closed cells must be unique");\n      closedSet.add(index);\n    }\n    if (problem.totalMines > closedSet.size) return { kind: "inconsistent" };\n    const byKey = /* @__PURE__ */ new Map();\n    for (const constraint of problem.constraints) {\n      if (!Number.isInteger(constraint.sum) || constraint.sum < 0) {\n        throw new SolverInputError("constraint sum must be a non-negative integer");\n      }\n      const unique = /* @__PURE__ */ new Set();\n      for (const variable of constraint.vars) {\n        if (!closedSet.has(variable)) {\n          throw new SolverInputError("constraint references a non-closed cell");\n        }\n        if (unique.has(variable)) throw new SolverInputError("constraint variables must be unique");\n        unique.add(variable);\n      }\n      if (constraint.sum > unique.size) return { kind: "inconsistent" };\n      const vars = [...unique].sort((a, b) => a - b);\n      const key = vars.join(",");\n      const existing = byKey.get(key);\n      if (existing !== void 0) {\n        if (existing.sum !== constraint.sum) return { kind: "inconsistent" };\n        continue;\n      }\n      byKey.set(key, { vars, sum: constraint.sum });\n    }\n    const constraints = [...byKey.values()].sort((a, b) => {\n      const aFirst = a.vars[0] ?? -1;\n      const bFirst = b.vars[0] ?? -1;\n      if (aFirst !== bFirst) return aFirst - bFirst;\n      return a.vars.length - b.vars.length;\n    });\n    const closed = [...closedSet].sort((a, b) => a - b);\n    return {\n      kind: "ok",\n      problem: {\n        cellCount: problem.cellCount,\n        totalMines: problem.totalMines,\n        closed,\n        constraints\n      }\n    };\n  }\n  function propagate(problem) {\n    const state = new Int8Array(problem.cellCount);\n    state.fill(-1);\n    for (const index of problem.closed) state[index] = -1;\n    const assign = (index, value) => {\n      if (state[index] === -1) {\n        state[index] = value;\n        return { kind: "ok" };\n      }\n      return state[index] === value ? { kind: "ok" } : { kind: "inconsistent" };\n    };\n    let changed = true;\n    while (changed) {\n      changed = false;\n      let fixedMines2 = 0;\n      const unknownClosed = [];\n      for (const index of problem.closed) {\n        if (state[index] === 1) fixedMines2 += 1;\n        else if (state[index] === -1) unknownClosed.push(index);\n      }\n      const remainingMines = problem.totalMines - fixedMines2;\n      if (remainingMines < 0 || remainingMines > unknownClosed.length) {\n        return { kind: "inconsistent" };\n      }\n      if (unknownClosed.length > 0 && remainingMines === 0) {\n        for (const index of unknownClosed) {\n          if (state[index] === -1) {\n            state[index] = 0;\n            changed = true;\n          }\n        }\n      } else if (unknownClosed.length > 0 && remainingMines === unknownClosed.length) {\n        for (const index of unknownClosed) {\n          if (state[index] === -1) {\n            state[index] = 1;\n            changed = true;\n          }\n        }\n      }\n      for (const constraint of problem.constraints) {\n        let fixedOnes = 0;\n        const unknownVars = [];\n        for (const variable of constraint.vars) {\n          if (state[variable] === 1) fixedOnes += 1;\n          else if (state[variable] === -1) unknownVars.push(variable);\n        }\n        const target = constraint.sum - fixedOnes;\n        if (target < 0 || target > unknownVars.length) {\n          return { kind: "inconsistent" };\n        }\n        if (unknownVars.length === 0) continue;\n        if (target === 0) {\n          for (const variable of unknownVars) {\n            if (state[variable] === 0) continue;\n            const result = assign(variable, 0);\n            if (result.kind === "inconsistent") return result;\n            changed = true;\n          }\n        } else if (target === unknownVars.length) {\n          for (const variable of unknownVars) {\n            if (state[variable] === 1) continue;\n            const result = assign(variable, 1);\n            if (result.kind === "inconsistent") return result;\n            changed = true;\n          }\n        }\n      }\n    }\n    const reducedByKey = /* @__PURE__ */ new Map();\n    for (const constraint of problem.constraints) {\n      const unknownVars = [];\n      let fixedOnes = 0;\n      for (const variable of constraint.vars) {\n        if (state[variable] === 1) fixedOnes += 1;\n        else if (state[variable] === -1) unknownVars.push(variable);\n      }\n      const target = constraint.sum - fixedOnes;\n      if (target < 0 || target > unknownVars.length) return { kind: "inconsistent" };\n      if (unknownVars.length === 0) {\n        if (target !== 0) return { kind: "inconsistent" };\n        continue;\n      }\n      const key = unknownVars.join(",");\n      const existing = reducedByKey.get(key);\n      if (existing !== void 0) {\n        if (existing.sum !== target) return { kind: "inconsistent" };\n        continue;\n      }\n      reducedByKey.set(key, { vars: unknownVars, sum: target });\n    }\n    const fixedSafe = [];\n    const fixedMines = [];\n    const unknown = [];\n    for (const index of problem.closed) {\n      if (state[index] === 0) fixedSafe.push(index);\n      else if (state[index] === 1) fixedMines.push(index);\n      else unknown.push(index);\n    }\n    return {\n      kind: "ok",\n      problem: {\n        cellCount: problem.cellCount,\n        totalMines: problem.totalMines,\n        closed: problem.closed,\n        constraints: [...reducedByKey.values()]\n      },\n      state,\n      fixedSafe,\n      fixedMines,\n      unknown\n    };\n  }\n  function splitComponents(unknown, constraints) {\n    const varConstraints = /* @__PURE__ */ new Map();\n    for (let constraintIndex = 0; constraintIndex < constraints.length; constraintIndex += 1) {\n      const constraint = constraints[constraintIndex];\n      if (constraint === void 0) continue;\n      for (const variable of constraint.vars) {\n        const existing = varConstraints.get(variable);\n        if (existing === void 0) varConstraints.set(variable, [constraintIndex]);\n        else existing.push(constraintIndex);\n      }\n    }\n    const visited = /* @__PURE__ */ new Set();\n    const components = [];\n    const outsideVars = [];\n    for (const variable of unknown) {\n      if (!varConstraints.has(variable)) {\n        outsideVars.push(variable);\n        continue;\n      }\n      if (visited.has(variable)) continue;\n      const componentVars = [];\n      const constraintIds = /* @__PURE__ */ new Set();\n      const stack = [variable];\n      visited.add(variable);\n      while (stack.length > 0) {\n        const current = stack.pop();\n        if (current === void 0) continue;\n        componentVars.push(current);\n        const ids = varConstraints.get(current);\n        if (ids === void 0) continue;\n        for (const id of ids) {\n          constraintIds.add(id);\n          const constraint = constraints[id];\n          if (constraint === void 0) continue;\n          for (const next of constraint.vars) {\n            if (!visited.has(next)) {\n              visited.add(next);\n              stack.push(next);\n            }\n          }\n        }\n      }\n      componentVars.sort((a, b) => a - b);\n      const componentConstraints = [...constraintIds].sort((a, b) => a - b).map((id) => constraints[id]).filter((constraint) => constraint !== void 0);\n      components.push({ vars: componentVars, constraints: componentConstraints });\n    }\n    return { components, outsideVars };\n  }\n  function emptyMeter(budget) {\n    if (!Number.isInteger(budget.maxDfsNodes) || budget.maxDfsNodes < 0) {\n      throw new SolverInputError("maxDfsNodes must be a non-negative integer");\n    }\n    if (!Number.isInteger(budget.maxDpIterations) || budget.maxDpIterations < 0) {\n      throw new SolverInputError("maxDpIterations must be a non-negative integer");\n    }\n    return {\n      dfsNodes: 0,\n      dpIterations: 0,\n      maxDfsNodes: budget.maxDfsNodes,\n      maxDpIterations: budget.maxDpIterations,\n      aborted: false\n    };\n  }\n  function spendDfs(meter, budget) {\n    meter.dfsNodes += 1;\n    if (meter.dfsNodes > budget.maxDfsNodes) {\n      meter.aborted = true;\n      return false;\n    }\n    return true;\n  }\n  function spendDp(meter, budget) {\n    meter.dpIterations += 1;\n    if (meter.dpIterations > budget.maxDpIterations) {\n      meter.aborted = true;\n      return false;\n    }\n    return true;\n  }\n  function enumerateComponent(component, remainingMines, meter, budget) {\n    const vars = component.vars;\n    const varToLocal = /* @__PURE__ */ new Map();\n    for (let index = 0; index < vars.length; index += 1) {\n      const variable = vars[index];\n      if (variable !== void 0) varToLocal.set(variable, index);\n    }\n    const constraintVars = [];\n    const constraintSums = [];\n    const varConstraintIds = Array.from({ length: vars.length }, () => []);\n    for (const constraint of component.constraints) {\n      const locals = [];\n      for (const variable of constraint.vars) {\n        const local = varToLocal.get(variable);\n        if (local === void 0) continue;\n        locals.push(local);\n      }\n      locals.sort((a, b) => a - b);\n      const constraintIndex = constraintVars.length;\n      constraintVars.push(locals);\n      constraintSums.push(constraint.sum);\n      for (const local of locals) {\n        const list = varConstraintIds[local];\n        if (list !== void 0) list.push(constraintIndex);\n      }\n    }\n    const values = new Int8Array(vars.length);\n    values.fill(-1);\n    const assignedMines = new Uint32Array(constraintVars.length);\n    const unassigned = new Uint32Array(constraintVars.length);\n    for (let index = 0; index < constraintVars.length; index += 1) {\n      unassigned[index] = constraintVars[index]?.length ?? 0;\n    }\n    const possibleKs = /* @__PURE__ */ new Set();\n    const supports = vars.map(() => ({ zero: /* @__PURE__ */ new Set(), one: /* @__PURE__ */ new Set() }));\n    const visit = (index, currentMines) => {\n      if (meter.aborted) return;\n      if (!spendDfs(meter, budget)) return;\n      if (index === vars.length) {\n        possibleKs.add(currentMines);\n        for (let variable = 0; variable < vars.length; variable += 1) {\n          const support = supports[variable];\n          if (support === void 0) continue;\n          if (values[variable] === 1) support.one.add(currentMines);\n          else support.zero.add(currentMines);\n        }\n        return;\n      }\n      const constraintIds = varConstraintIds[index] ?? [];\n      for (const candidate of [0, 1]) {\n        if (meter.aborted) return;\n        if (candidate === 1 && currentMines + 1 > remainingMines) continue;\n        let valid = true;\n        for (const constraintId of constraintIds) {\n          const target = constraintSums[constraintId] ?? 0;\n          const nextAssigned = (assignedMines[constraintId] ?? 0) + (candidate === 1 ? 1 : 0);\n          const nextUnassigned = (unassigned[constraintId] ?? 0) - 1;\n          if (nextAssigned > target || nextAssigned + nextUnassigned < target) {\n            valid = false;\n          }\n        }\n        if (valid) {\n          values[index] = candidate;\n          for (const constraintId of constraintIds) {\n            unassigned[constraintId] = (unassigned[constraintId] ?? 0) - 1;\n            if (candidate === 1) {\n              assignedMines[constraintId] = (assignedMines[constraintId] ?? 0) + 1;\n            }\n          }\n          visit(index + 1, currentMines + (candidate === 1 ? 1 : 0));\n          for (const constraintId of constraintIds) {\n            unassigned[constraintId] = (unassigned[constraintId] ?? 0) + 1;\n            if (candidate === 1) {\n              assignedMines[constraintId] = (assignedMines[constraintId] ?? 0) - 1;\n            }\n          }\n          values[index] = -1;\n        }\n        if (meter.aborted) return;\n      }\n    };\n    visit(0, 0);\n    if (meter.aborted) return null;\n    return { vars, possibleKs, supports };\n  }\n  function joinComponents(components, outsideVars, remainingMines, meter, budget) {\n    const outsideCount = outsideVars.length;\n    if (components.length === 0) {\n      if (remainingMines > outsideCount) return "inconsistent";\n      if (remainingMines === 0) return { safe: outsideVars, mines: [] };\n      if (remainingMines === outsideCount) return { safe: [], mines: outsideVars };\n      return { safe: [], mines: [] };\n    }\n    const prefix = [/* @__PURE__ */ new Set([0])];\n    for (const component of components) {\n      const previous = prefix[prefix.length - 1];\n      if (previous === void 0) return "inconsistent";\n      const next = /* @__PURE__ */ new Set();\n      for (const base of previous) {\n        for (const componentMines of component.possibleKs) {\n          if (!spendDp(meter, budget)) return "aborted";\n          const total = base + componentMines;\n          if (total <= remainingMines) next.add(total);\n        }\n      }\n      if (next.size === 0) return "inconsistent";\n      prefix.push(next);\n    }\n    const suffix = Array.from({ length: components.length + 1 }, () => /* @__PURE__ */ new Set());\n    const lastSuffix = suffix[components.length];\n    if (lastSuffix === void 0) return "inconsistent";\n    lastSuffix.add(0);\n    for (let index = components.length - 1; index >= 0; index -= 1) {\n      const component = components[index];\n      const rest = suffix[index + 1];\n      const next = suffix[index];\n      if (component === void 0 || rest === void 0 || next === void 0) {\n        return "inconsistent";\n      }\n      for (const componentMines of component.possibleKs) {\n        for (const restMines of rest) {\n          if (!spendDp(meter, budget)) return "aborted";\n          const total = componentMines + restMines;\n          if (total <= remainingMines) next.add(total);\n        }\n      }\n      if (next.size === 0) return "inconsistent";\n    }\n    const totalSums = prefix[components.length];\n    if (totalSums === void 0) return "inconsistent";\n    const outsideValues = /* @__PURE__ */ new Set();\n    for (const sum of totalSums) {\n      const outside = remainingMines - sum;\n      if (outside >= 0 && outside <= outsideCount) outsideValues.add(outside);\n    }\n    if (outsideValues.size === 0) return "inconsistent";\n    const safe = [];\n    const mines = [];\n    for (let componentIndex = 0; componentIndex < components.length; componentIndex += 1) {\n      const component = components[componentIndex];\n      const left = prefix[componentIndex];\n      const right = suffix[componentIndex + 1];\n      if (component === void 0 || left === void 0 || right === void 0) {\n        return "inconsistent";\n      }\n      const feasibleKs = /* @__PURE__ */ new Set();\n      for (const componentMines of component.possibleKs) {\n        let feasible = false;\n        for (const leftMines of left) {\n          for (const rightMines of right) {\n            if (!spendDp(meter, budget)) return "aborted";\n            const outside = remainingMines - componentMines - leftMines - rightMines;\n            if (outside >= 0 && outside <= outsideCount) {\n              feasible = true;\n              break;\n            }\n          }\n          if (feasible) break;\n        }\n        if (feasible) feasibleKs.add(componentMines);\n      }\n      if (feasibleKs.size === 0) return "inconsistent";\n      for (let variableIndex = 0; variableIndex < component.vars.length; variableIndex += 1) {\n        const variable = component.vars[variableIndex];\n        const support = component.supports[variableIndex];\n        if (variable === void 0 || support === void 0) return "inconsistent";\n        let canBeMine = false;\n        let canBeSafe = false;\n        for (const k of feasibleKs) {\n          if (support.one.has(k)) canBeMine = true;\n          if (support.zero.has(k)) canBeSafe = true;\n          if (canBeMine && canBeSafe) break;\n        }\n        if (!canBeMine && !canBeSafe) return "inconsistent";\n        if (!canBeMine) safe.push(variable);\n        else if (!canBeSafe) mines.push(variable);\n      }\n    }\n    if (outsideCount > 0 && outsideValues.size === 1) {\n      const outside = outsideValues.values().next().value;\n      if (outside === 0) safe.push(...outsideVars);\n      else if (outside === outsideCount) mines.push(...outsideVars);\n    }\n    return { safe, mines };\n  }\n  function completeResult(safe, mines, meter) {\n    return {\n      outcome: "complete",\n      safe: [...safe].sort((a, b) => a - b),\n      mines: [...mines].sort((a, b) => a - b),\n      diagnostics: diagnostics(meter)\n    };\n  }\n  function incompleteResult(safe, mines, meter) {\n    return {\n      outcome: "incomplete",\n      safe: [...safe].sort((a, b) => a - b),\n      mines: [...mines].sort((a, b) => a - b),\n      diagnostics: diagnostics(meter)\n    };\n  }\n  function inconsistentResult(meter) {\n    return {\n      outcome: "inconsistent",\n      safe: [],\n      mines: [],\n      diagnostics: diagnostics(meter)\n    };\n  }\n  function diagnostics(meter) {\n    return {\n      solverVersion: SOLVER_VERSION,\n      budgetVersion: BUDGET_VERSION,\n      dfsNodes: meter.dfsNodes,\n      dpIterations: meter.dpIterations,\n      maxDfsNodes: meter.maxDfsNodes,\n      maxDpIterations: meter.maxDpIterations\n    };\n  }\n\n  // src/adapters/workerProtocol.ts\n  var WORKER_PROTOCOL_VERSION = 1;\n  function parseWorkerRequest(value) {\n    if (!isRecord(value)) return null;\n    if (value.type !== "solve" || value.protocolVersion !== WORKER_PROTOCOL_VERSION) return null;\n    const gameId = stringField(value, "gameId");\n    const requestId = stringField(value, "requestId");\n    if (gameId === null || requestId === null) return null;\n    const boardRevision = nonNegativeInteger(value, "boardRevision");\n    if (boardRevision === null) return null;\n    const input = parseSolverInput(value.input);\n    if (input === null) return null;\n    return {\n      type: "solve",\n      protocolVersion: WORKER_PROTOCOL_VERSION,\n      gameId,\n      boardRevision,\n      requestId,\n      input\n    };\n  }\n  function parseSolverInput(value) {\n    if (!isRecord(value)) return null;\n    const width = positiveInteger(value, "width");\n    const height = positiveInteger(value, "height");\n    const totalMines = nonNegativeInteger(value, "totalMines");\n    if (width === null || height === null || totalMines === null) return null;\n    if (totalMines > width * height) return null;\n    if (!Array.isArray(value.revealedNumbers)) return null;\n    if (value.revealedNumbers.length > width * height) return null;\n    const revealedNumbers = [];\n    for (const item of value.revealedNumbers) {\n      if (!isRecord(item)) return null;\n      const index = nonNegativeInteger(item, "index");\n      const adjacent = nonNegativeInteger(item, "adjacent");\n      if (index === null || adjacent === null || index >= width * height || adjacent > 8) {\n        return null;\n      }\n      revealedNumbers.push({ index, adjacent });\n    }\n    return { width, height, totalMines, revealedNumbers };\n  }\n  function isRecord(value) {\n    return typeof value === "object" && value !== null && !Array.isArray(value);\n  }\n  function stringField(record, key) {\n    const value = record[key];\n    return typeof value === "string" && value.length > 0 ? value : null;\n  }\n  function positiveInteger(record, key) {\n    const value = record[key];\n    return typeof value === "number" && Number.isInteger(value) && value > 0 ? value : null;\n  }\n  function nonNegativeInteger(record, key) {\n    const value = record[key];\n    return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : null;\n  }\n\n  // src/adapters/solverWorker.ts\n  var scope = globalThis;\n  scope.onmessage = (event) => {\n    const request = parseWorkerRequest(event.data);\n    if (request === null) return;\n    try {\n      const result = solve(request.input, DEFAULT_SOLVER_BUDGET);\n      const response = {\n        type: "solveResult",\n        protocolVersion: WORKER_PROTOCOL_VERSION,\n        gameId: request.gameId,\n        boardRevision: request.boardRevision,\n        requestId: request.requestId,\n        result\n      };\n      scope.postMessage(response);\n    } catch (error) {\n      const response = {\n        type: "solveError",\n        protocolVersion: WORKER_PROTOCOL_VERSION,\n        gameId: request.gameId,\n        boardRevision: request.boardRevision,\n        requestId: request.requestId,\n        message: error instanceof Error ? error.message : "solver failed"\n      };\n      scope.postMessage(response);\n    }\n  };\n})();\n' : "";
   var MAX_CELL_SIZE = 30;
   var MIN_CELL_SIZE = 24;
+  var MAX_ENHANCED_HINT_STEPS = 16;
   var MinesweeperApp = class {
     language = "ko";
     settings = { ...DEFAULT_SETTINGS };
@@ -2500,6 +2528,7 @@ button {
     pauseButton;
     pauseOverlay;
     autoStartToggle;
+    enhancedHintToggle;
     targetSafeInput;
     clickLimitInput;
     cellButtons = [];
@@ -2543,6 +2572,7 @@ button {
       this.pauseButton = mustQuery(this.root, "#pause-button");
       this.pauseOverlay = mustQuery(this.root, "#board-pause");
       this.autoStartToggle = mustQuery(this.root, "#auto-start-enabled");
+      this.enhancedHintToggle = mustQuery(this.root, "#enhanced-hint-enabled");
       this.targetSafeInput = mustQuery(this.root, "#target-safe-count");
       this.clickLimitInput = mustQuery(this.root, "#click-limit");
       this.syncSettingsForm();
@@ -2638,6 +2668,7 @@ button {
         if (value === "ko" || value === "en") this.setLanguage(value);
       });
       this.pauseButton.addEventListener("click", () => this.togglePause());
+      this.enhancedHintToggle.addEventListener("change", () => this.renderInfo());
       this.flagButton.addEventListener("click", () => {
         if (this.game.status.kind !== "playing") return;
         this.setFlagMode(!this.flagMode);
@@ -3488,63 +3519,119 @@ button {
         this.setNotice(this.t("hint.gameUnavailable"), "warning");
         return;
       }
-      const started = this.game;
-      const snapshot = toPlayerSnapshot(started);
-      const eligible = eligibleCandidates(snapshot);
-      if (eligible.length === 0) {
-        this.showHintUnavailable("noEligibleTile");
+      const enhanced = this.enhancedHintToggle.checked;
+      if (enhanced && hasObviousSafeNeighbor(toPlayerSnapshot(this.game))) {
+        this.setNotice(this.t("hint.enhancedAlreadyReady"), "neutral");
         return;
       }
       const controller = new AbortController();
-      const identity = this.nextRequestId("hint");
-      this.hintRequest = { id: identity, controller };
-      this.renderInfo();
-      let solve = null;
-      let failure = null;
+      let appliedHints = 0;
       try {
-        const result = await this.solver.solve(
-          {
-            gameId: started.gameId,
-            boardRevision: started.revision,
-            requestId: identity,
-            input: solverInputFromSnapshot(snapshot)
-          },
-          controller.signal
-        );
-        if (result.kind === "ok") {
-          solve = result.result;
-        } else if (result.kind === "error") {
-          failure = result.message;
+        while (this.game.status.kind === "playing") {
+          if (controller.signal.aborted) return;
+          const started = this.game;
+          const snapshot = toPlayerSnapshot(started);
+          const eligible = eligibleCandidates(snapshot);
+          if (eligible.length === 0) {
+            this.showHintUnavailable("noEligibleTile");
+            return;
+          }
+          const identity = this.nextRequestId("hint");
+          this.hintRequest = { id: identity, controller };
+          this.renderInfo();
+          let solve = null;
+          let failure = null;
+          try {
+            const result = await this.solver.solve(
+              {
+                gameId: started.gameId,
+                boardRevision: started.revision,
+                requestId: identity,
+                input: solverInputFromSnapshot(snapshot)
+              },
+              controller.signal
+            );
+            if (result.kind === "ok") {
+              solve = result.result;
+            } else if (result.kind === "error") {
+              failure = result.message;
+            }
+          } catch (error) {
+            failure = error instanceof Error ? error.message : this.t("hint.analysisError");
+          }
+          if (this.hintRequest?.id !== identity) return;
+          if (this.game.gameId !== started.gameId || this.game.revision !== started.revision || this.game.status.kind !== "playing") {
+            return;
+          }
+          if (solve === null) {
+            if (enhanced && appliedHints > 0) {
+              this.setNotice(
+                this.t("hint.enhancedAnalysisError", {
+                  detail: failure ?? this.t("hint.analysisError")
+                }),
+                "warning"
+              );
+            } else {
+              this.showHintUnavailable("analysisError", failure ?? void 0);
+            }
+            return;
+          }
+          const current = this.game;
+          const decision = decideHint({
+            eligible,
+            solve,
+            rngState: this.hintRngState,
+            isActuallySafe: (index) => {
+              const truth = current.truth;
+              return truth !== null && truth.mines[index] !== 1;
+            }
+          });
+          if (enhanced && appliedHints > 0 && decision.kind === "unavailable") {
+            if (decision.reason === "noSafeEligibleTile") {
+              this.setNotice(this.t("hint.enhancedNoSafe"), "neutral");
+              return;
+            }
+            if (decision.reason === "incomplete") {
+              this.setNotice(this.t("hint.enhancedIncomplete"), "warning");
+              return;
+            }
+            this.setNotice(
+              this.t("hint.enhancedAnalysisError", { detail: this.t("hint.analysisError") }),
+              "warning"
+            );
+            return;
+          }
+          if (enhanced && appliedHints > 0 && decision.kind === "inconsistent") {
+            this.setNotice(this.t("hint.enhancedInconsistent"), "error");
+            return;
+          }
+          if (!this.applyHintDecision(current, decision, solve)) return;
+          appliedHints += 1;
+          if (!enhanced || this.game.status.kind !== "playing") return;
+          if (!this.enhancedHintToggle.checked) return;
+          if (hasObviousSafeNeighbor(toPlayerSnapshot(this.game))) {
+            this.setNotice(this.t("hint.enhancedReady"), "success");
+            return;
+          }
+          if (appliedHints >= MAX_ENHANCED_HINT_STEPS) {
+            this.setNotice(
+              this.t("hint.enhancedLimit", { count: MAX_ENHANCED_HINT_STEPS }),
+              "neutral"
+            );
+            return;
+          }
         }
-      } catch (error) {
-        failure = error instanceof Error ? error.message : this.t("hint.analysisError");
-      }
-      if (this.hintRequest?.id !== identity) return;
-      this.hintRequest = null;
-      if (this.game.gameId !== started.gameId || this.game.revision !== started.revision || this.game.status.kind !== "playing") {
-        this.renderInfo();
-        return;
-      }
-      if (solve === null) {
-        this.showHintUnavailable("analysisError", failure ?? void 0);
-        return;
-      }
-      const current = this.game;
-      const decision = decideHint({
-        eligible,
-        solve,
-        rngState: this.hintRngState,
-        isActuallySafe: (index) => {
-          const truth = current.truth;
-          return truth !== null && truth.mines[index] !== 1;
+      } finally {
+        if (this.hintRequest?.controller === controller) {
+          this.hintRequest = null;
+          this.renderInfo();
         }
-      });
-      this.applyHintDecision(current, decision, solve);
+      }
     }
     applyHintDecision(current, decision, solve) {
       if (decision.kind === "unavailable") {
         this.showHintUnavailable(decision.reason);
-        return;
+        return false;
       }
       if (decision.kind === "inconsistent") {
         this.setNotice(
@@ -3552,7 +3639,7 @@ button {
           "error"
         );
         this.renderInfo();
-        return;
+        return false;
       }
       const beforeOpened = countRevealed(current.revealed);
       const next = applyHintReveal(
@@ -3567,7 +3654,7 @@ button {
           "error"
         );
         this.renderInfo();
-        return;
+        return false;
       }
       this.hintRngState = decision.rngState;
       this.hintedIndex = decision.index;
@@ -3594,6 +3681,7 @@ button {
       } else {
         this.setNotice(message, decision.kind === "deduced" ? "success" : "warning");
       }
+      return true;
     }
     showHintUnavailable(reason, detail) {
       const messages2 = {
@@ -3772,6 +3860,10 @@ button {
           <p class="hint-text" data-i18n="instructions.hints">\uD78C\uD2B8\uB294 \uC5F4\uB9B0 \uCE78\uC774\uB098 \uAE43\uBC1C\uC5D0 \uC778\uC811\uD55C \uB2EB\uD78C \uCE78 \uC911 \uACF5\uAC1C \uC22B\uC790\uB85C \uC548\uC804\uC774 \uC99D\uBA85\uB41C \uCE78\uC744 \uBA3C\uC800 \uC5FD\uB2C8\uB2E4. \uD655\uC815\uD560 \uC218 \uC5C6\uC744 \uB54C\uB9CC \uC644\uC804\uD55C \uBD84\uC11D \uB4A4 \uC2E4\uC81C \uC548\uC804 \uCE78\uC744 \uAD6C\uC81C\uB85C \uC5FD\uB2C8\uB2E4.</p>
           <p class="hint-text" data-i18n="instructions.mouse">\uC6B0\uD074\uB9AD\uC73C\uB85C \uAE43\uBC1C\uC744 \uAF42\uACE0, \uC5F4\uB9B0 \uC22B\uC790\uB97C \uB2E4\uC2DC \uB204\uB974\uBA74 \uC8FC\uBCC0\uC744 \uD55C \uBC88\uC5D0 \uC5FD\uB2C8\uB2E4(\uCF54\uB4DC). \uC798\uBABB \uAF42\uC740 \uAE43\uBC1C\uB85C \uCF54\uB4DC\uB97C \uC4F0\uBA74 \uD328\uBC30\uD569\uB2C8\uB2E4.</p>
           <p class="hint-text" data-i18n="instructions.touch">\uD130\uCE58 \uAE30\uAE30\uC5D0\uC11C\uB294 \u2018\uAE43\uBC1C \uBAA8\uB4DC\u2019\uB97C \uCF1C\uACE0 \uCE78\uC744 \uB20C\uB7EC \uAE43\uBC1C\uC744 \uD1A0\uAE00\uD569\uB2C8\uB2E4.</p>
+          <div class="field checkbox-field">
+            <label><input id="enhanced-hint-enabled" type="checkbox" aria-describedby="enhanced-hint-help" /> <span data-i18n="settings.enhancedHint">\uAC15\uD654 \uD78C\uD2B8 \uBC18\uBCF5</span></label>
+          </div>
+          <p class="hint-text" id="enhanced-hint-help" data-i18n="instructions.enhancedHintHelp">\uCF1C\uBA74 \uD78C\uD2B8\uB97C \uB204\uB97C \uB54C \uC22B\uC790\uC640 \uAE43\uBC1C \uC218\uAC00 \uB9DE\uACE0 \uB2EB\uD78C \uCE78\uC774 \uB0A8\uC740 \uB2E8\uC11C\uB97C \uB9CC\uB0A0 \uB54C\uAE4C\uC9C0 \uBC18\uBCF5\uD569\uB2C8\uB2E4. \uD55C \uBC88\uC5D0 \uCD5C\uB300 16\uD68C\uC774\uBA70, \uAE43\uBC1C\uC774 \uB9DE\uB2E4\uB294 \uBCF4\uC99D\uC740 \uC544\uB2D9\uB2C8\uB2E4.</p>
         </section>
       </aside>
     </div>

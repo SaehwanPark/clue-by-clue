@@ -1,9 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { eligibleCandidates } from "../src/assist/candidates.js";
+import { eligibleCandidates, hasObviousSafeNeighbor } from "../src/assist/candidates.js";
 import { decideHint } from "../src/assist/hint.js";
 import { chooseAutoSafeCell, runAutoStart } from "../src/assist/autostart.js";
 import { boardFromMines } from "./helpers.js";
-import { createGame, toPlayerSnapshot, type Game, type GameConfig } from "../src/domain/game.js";
+import {
+  createGame,
+  toPlayerSnapshot,
+  type Game,
+  type GameConfig,
+  type PlayerSnapshot,
+} from "../src/domain/game.js";
+import { cellIndex } from "../src/domain/grid.js";
 import { initialRngState, nextBelow } from "../src/domain/rng.js";
 import { countRevealed } from "../src/domain/open.js";
 import {
@@ -65,6 +72,32 @@ describe("eligible hint candidates", () => {
       config: { width: 3, height: 3, mines: 1, startMode: "classic", autoStart: null },
     });
     expect(eligibleCandidates(toPlayerSnapshot(game))).toEqual([]);
+  });
+});
+
+describe("enhanced hint stopping clue", () => {
+  function snapshot(adjacent: number, flags: readonly number[]): PlayerSnapshot {
+    return {
+      width: 5,
+      height: 5,
+      mines: 8,
+      revealed: [{ index: cellIndex(12), adjacent }],
+      flags: flags.map(cellIndex),
+      firstRevealDone: true,
+    };
+  }
+
+  it("stops when a numbered clue has matching flags and an unflagged closed neighbor", () => {
+    expect(hasObviousSafeNeighbor(snapshot(1, [6]))).toBe(true);
+  });
+
+  it("does not stop while the clue has fewer or more flags than its value", () => {
+    expect(hasObviousSafeNeighbor(snapshot(2, [6]))).toBe(false);
+    expect(hasObviousSafeNeighbor(snapshot(1, [6, 7]))).toBe(false);
+  });
+
+  it("does not stop when every neighbor is already flagged", () => {
+    expect(hasObviousSafeNeighbor(snapshot(8, [6, 7, 8, 11, 13, 16, 17, 18]))).toBe(false);
   });
 });
 

@@ -861,6 +861,46 @@ test("explains deduced hints below the board without covering the cells", async 
   expect(bounds.explanationTop).toBeGreaterThanOrEqual(bounds.boardBottom);
 });
 
+test("enhanced hints repeat through the offline Worker and expose a labeled toggle", async ({ page }) => {
+  const workerUrls: string[] = [];
+  page.on("worker", (worker) => workerUrls.push(worker.url()));
+  await page.addInitScript(() => {
+    Object.defineProperty(window.crypto, "getRandomValues", {
+      configurable: true,
+      value(values: Uint32Array) {
+        values[0] = 8;
+        return values;
+      },
+    });
+  });
+  await page.goto(pathToFileURL(resolve("dist/minesweeper.html")).href);
+  await page.locator("#difficulty").selectOption("custom");
+  await page.locator("#custom-width").fill("16");
+  await page.locator("#custom-height").fill("16");
+  await page.locator("#custom-mines").fill("40");
+  await page.locator("#target-safe-count").fill("1");
+  await page.locator("#click-limit").fill("1");
+  await page.locator("#new-game").click();
+  await expect(page.locator("#auto-start-report")).toContainText("자동 시작:", { timeout: 30_000 });
+  await expect(page.locator("#hint-button")).toBeEnabled();
+
+  const toggle = page.getByLabel("강화 힌트 반복");
+  await expect(toggle).not.toBeChecked();
+  await expect(toggle).toHaveAttribute("aria-describedby", "enhanced-hint-help");
+  await toggle.check();
+  const workersBefore = workerUrls.length;
+  const hintButton = page.locator("#hint-button");
+  await hintButton.click();
+  await expect(hintButton).toHaveText("힌트 계산 중…");
+  await expect.poll(() => workerUrls.length - workersBefore, { timeout: 30_000 }).toBeGreaterThan(1);
+  await expect.poll(async () => {
+    const resultTitle = await page.locator("#result-title").textContent();
+    return (await hintButton.isEnabled()) || resultTitle !== "";
+  }, { timeout: 30_000 }).toBe(true);
+  await expect(toggle).toBeChecked();
+  expect(workerUrls.length - workersBefore).toBeGreaterThan(1);
+});
+
 test("does not record a hint-only victory without a timed player move", async ({ page }) => {
   await page.goto(pathToFileURL(resolve("dist/minesweeper.html")).href);
   await expect(page.locator("#auto-start-report")).toContainText("자동 시작:", { timeout: 30_000 });
