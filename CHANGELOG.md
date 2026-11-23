@@ -5,16 +5,19 @@ semantic versioning for rules, metrics, generator, and solver contracts.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-11-23
+
 ### Added
 
-- Added an optional enhanced-hint mode that applies up to 16 normal hints per click and stops when
-  a revealed clue has a matching adjacent flag count and at least one closed neighbour. The mode
-  is off by default; the flag-count condition is a stopping cue, not a solver proof.
+- Added the optional enhanced-hint mode from issue #24. It applies up to 16 normal hints per click
+  and stops when a revealed clue has a matching adjacent flag count and at least one closed
+  neighbour. The mode is off by default; the flag-count condition is a stopping cue, not a solver
+  proof.
 
 ### Changed
 
 - High-score views now show the top five records per rescue/no-rescue track according to the
-  selected time, 3BV, or efficiency sort. The stored score history is unchanged.
+  selected time, 3BV, or efficiency sort (issue #26). The stored score history is unchanged.
 
 ## [0.3.3] - 2026-11-15
 
