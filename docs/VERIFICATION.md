@@ -1,5 +1,19 @@
 # Verification
 
+## v0.4.0 release verification
+
+- `package.json`, `package-lock.json`, `CHANGELOG.md`, and `SPEC.md` identify `v0.4.0`.
+- `npm run typecheck`, `npm test` (14 files, 127 tests), `npm run build` (2,569,961-byte single
+  HTML), and `npm run test:browser` (18 tests) pass. The artifact opens from `file://`; Playwright
+  1.65.0 / Chromium 158.0.8127.18 observed no external requests, page errors, or console errors.
+- Browser coverage includes Worker-backed hints, stale-hint cancellation, board interaction, mobile
+  scrolling, and top-five score selection for all three metrics. An offline touch-enabled Chromium
+  check confirmed keyboard focus has a visible 3 px outline and tapping a tile in flag mode marks
+  it. Firefox is not configured in Playwright and was not tested.
+- The portable victory-record JSON import/export workflow remains deferred by the product spec, so
+  no JSON round-trip was part of this release verification.
+- Artifact SHA-256: `ed47852bce783c7c5e0decd79cf87ed215b8750e374b967ffcccd2b86687b5ee`.
+
 ## Checks
 
 - `npm run typecheck` — pass.
