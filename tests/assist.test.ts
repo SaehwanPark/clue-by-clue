@@ -78,26 +78,26 @@ describe("eligible hint candidates", () => {
 describe("enhanced hint stopping clue", () => {
   function snapshot(adjacent: number, flags: readonly number[]): PlayerSnapshot {
     return {
-      width: 3,
-      height: 3,
+      width: 5,
+      height: 5,
       mines: 8,
-      revealed: [{ index: cellIndex(4), adjacent }],
+      revealed: [{ index: cellIndex(12), adjacent }],
       flags: flags.map(cellIndex),
       firstRevealDone: true,
     };
   }
 
   it("stops when a numbered clue has matching flags and an unflagged closed neighbor", () => {
-    expect(hasObviousSafeNeighbor(snapshot(1, [0]))).toBe(true);
+    expect(hasObviousSafeNeighbor(snapshot(1, [6]))).toBe(true);
   });
 
   it("does not stop while the clue has fewer or more flags than its value", () => {
-    expect(hasObviousSafeNeighbor(snapshot(2, [0]))).toBe(false);
-    expect(hasObviousSafeNeighbor(snapshot(1, [0, 1]))).toBe(false);
+    expect(hasObviousSafeNeighbor(snapshot(2, [6]))).toBe(false);
+    expect(hasObviousSafeNeighbor(snapshot(1, [6, 7]))).toBe(false);
   });
 
   it("does not stop when every neighbor is already flagged", () => {
-    expect(hasObviousSafeNeighbor(snapshot(8, [0, 1, 2, 3, 5, 6, 7, 8]))).toBe(false);
+    expect(hasObviousSafeNeighbor(snapshot(8, [6, 7, 8, 11, 13, 16, 17, 18]))).toBe(false);
   });
 });
 

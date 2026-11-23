@@ -3,12 +3,12 @@
 ## Checks
 
 - `npm run typecheck` — pass.
-- `npm test` — pass (14 files, 124 tests).
+- `npm test` — pass (14 files, 127 tests).
 - `npm run benchmark:solver` — pass; 144 deterministic snapshots measured (see the issue #6
   results below).
-- `npm run build` — pass; generated `dist/minesweeper.html` (2,562,448 bytes). No external URLs,
+- `npm run build` — pass; generated `dist/minesweeper.html` (2,569,821 bytes). No external URLs,
   script/style references, or imports were found in the artifact.
-- `npm run test:browser` — pass (16 Playwright smoke tests) against the generated artifact opened
+- `npm run test:browser` — pass (17 Playwright smoke tests) against the generated artifact opened
   directly from `file://` with the Playwright-managed Chromium build.
 - Clean install — `npm ci` without flags passed in a fresh directory with npm 11.21.2 and npm
   12.2.2. `npm ls esbuild` resolves one 0.28.2 used by both the root build and Vite.
@@ -27,6 +27,18 @@ stable sounds for flag, reveal, loss, and victory with native playback, a congra
 dialog with run statistics, a non-covering deduced-hint explanation with highlighted clues,
 Korean-default/English UI and saved language preference, no external requests, and no page or
 console errors.
+
+## Issue #24 enhanced hints
+
+- Unit tests cover the stopping cue when a clue has exactly as many adjacent flags as its number
+  and at least one closed unflagged neighbour remains. They also check fewer flags, excess flags,
+  and no remaining closed neighbour.
+- The offline browser regression uses a deterministic 16×16 / 40 board, confirms the labeled
+  default-off toggle and its help-text relationship, then verifies one enhanced-hint activation
+  starts multiple Worker-backed hint requests from the generated `file://` artifact.
+- `npm run typecheck`, `npm test` (14 files, 127 tests), `npm run build` (2,569,821-byte single
+  HTML), and `npm run test:browser` (17 tests) pass. Browser verification used Playwright 1.65.0 /
+  Chromium 158.0.8127.18. Firefox is not configured in Playwright and was not tested.
 
 ## v0.3.3 background-music loop crossfade
 
