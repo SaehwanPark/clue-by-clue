@@ -61,6 +61,7 @@ const messages = {
   "settings.mines": { ko: "지뢰 수", en: "Mines" },
   "settings.autoStart": { ko: "자동 시작 사용", en: "Enable auto-start" },
   "settings.enhancedHint": { ko: "강화 힌트 반복", en: "Repeat hints until a clue is actionable" },
+  "settings.mineGuard": { ko: "지뢰 오클릭 방지", en: "Obvious-mine click guard" },
   "settings.targetSafe": { ko: "목표 안전 K", en: "Safe target K" },
   "settings.clickLimit": { ko: "자동 클릭 상한 A", en: "Auto-click limit A" },
   "settings.note": {
@@ -84,6 +85,10 @@ const messages = {
     ko: "켜면 힌트를 누를 때 숫자와 깃발 수가 맞고 닫힌 칸이 남은 단서를 만날 때까지 반복합니다. 한 번에 최대 16회이며, 깃발이 맞다는 보증은 아닙니다.",
     en: "When enabled, Hint repeats until a clue's flag count matches its number and a closed neighbor remains. It runs at most 16 hints per click; flags are not verified.",
   },
+  "instructions.mineGuardHelp": {
+    ko: "공개된 숫자로 지뢰임이 분명한 칸은 첫 좌클릭을 막습니다. 우클릭해 깃발을 놓거나 같은 칸을 다시 눌러 열 수 있습니다.",
+    en: "The first left-click on a tile shown as a mine by revealed clues is blocked. Right-click to flag it, or click the same tile again to open it.",
+  },
   "highScores.title": { ko: "최고 기록", en: "High scores" },
   "highScores.configLabel": { ko: "비교할 보드 설정", en: "Board configuration" },
   "highScores.sortLabel": { ko: "정렬 기준", en: "Sort by" },
@@ -103,6 +108,10 @@ const messages = {
   "notice.openFlag": { ko: "열린 칸에는 깃발을 놓을 수 없습니다.", en: "You cannot flag an open tile." },
   "notice.wastedInput": { ko: "열린 칸이거나 깃발이라 이 입력은 낭비로 기록됩니다.", en: "This open or flagged tile makes the input count as wasted." },
   "notice.chordMisclick": { ko: "주변 깃발 수가 숫자와 맞지 않거나 열 닫힌 칸이 없어 코드가 실행되지 않았습니다. 조작 미스는 낭비로 기록하지 않습니다.", en: "The chord did not run: adjacent flags do not match the number, or no closed neighbours remain. Misclicks are not counted as wasted." },
+  "notice.mineGuard": {
+    ko: "지뢰로 확정되는 칸을 열지 않도록 막았습니다. 우클릭해 깃발을 놓거나 같은 칸을 다시 눌러 여세요. (행 {row}, 열 {col})",
+    en: "Blocked a tile shown to be a mine. Right-click to flag it, or click the same tile again to open it. (row {row}, column {col})",
+  },
   "notice.classicNoFlag": { ko: "클래식 첫 공개 전에는 깃발을 사용할 수 없습니다.", en: "Flags are unavailable before the first classic reveal." },
   "notice.hintCancelled": { ko: "보드 입력으로 진행 중인 힌트 요청을 취소했습니다.", en: "The board changed, so the pending hint was cancelled." },
   "notice.win": { ko: "모든 안전 칸을 열었습니다. 승리!", en: "All safe tiles are open. You win!" },

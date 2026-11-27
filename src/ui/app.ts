@@ -35,6 +35,7 @@ import {
 import { remainingThreeBV, totalThreeBV } from "../metrics/threeBV.js";
 import { decideHint, type HintDecision, type HintUnavailableReason } from "../assist/hint.js";
 import { eligibleCandidates, hasObviousSafeNeighbor } from "../assist/candidates.js";
+import { findObviousMineGuard } from "../assist/mineGuard.js";
 import { runAutoStart } from "../assist/autostart.js";
 import { solverInputFromSnapshot } from "../solver/snapshot.js";
 import type { SolveResult } from "../solver/types.js";
@@ -67,6 +68,12 @@ interface PendingHint {
   readonly controller: AbortController;
 }
 
+interface PendingMineGuard {
+  readonly index: number;
+  readonly gameId: string;
+  readonly revision: number;
+}
+
 const SOLVER_WORKER_SOURCE =
   typeof __SOLVER_WORKER_SOURCE__ === "string" ? __SOLVER_WORKER_SOURCE__ : "";
 const MAX_CELL_SIZE = 30;
@@ -94,6 +101,9 @@ export class MinesweeperApp {
   private hintedIndex: number | null = null;
   private hintRelatedIndices: ReadonlySet<number> = new Set();
   private hintExplanation: HintExplanation | null = null;
+  private mineGuardEnabled = loadMineGuardPreference();
+  private pendingMineGuard: PendingMineGuard | null = null;
+  private mineGuardRelatedIndices: ReadonlySet<number> = new Set();
   private requestSequence = 0;
   private readonly solver = createSolverClient(SOLVER_WORKER_SOURCE);
   private readonly root: HTMLElement;
@@ -134,6 +144,7 @@ export class MinesweeperApp {
   private readonly pauseOverlay: HTMLElement;
   private readonly autoStartToggle: HTMLInputElement;
   private readonly enhancedHintToggle: HTMLInputElement;
+  private readonly mineGuardToggle: HTMLInputElement;
   private readonly targetSafeInput: HTMLInputElement;
   private readonly clickLimitInput: HTMLInputElement;
   private cellButtons: HTMLButtonElement[] = [];
@@ -179,6 +190,8 @@ export class MinesweeperApp {
     this.pauseOverlay = mustQuery(this.root, "#board-pause");
     this.autoStartToggle = mustQuery(this.root, "#auto-start-enabled");
     this.enhancedHintToggle = mustQuery(this.root, "#enhanced-hint-enabled");
+    this.mineGuardToggle = mustQuery(this.root, "#mine-guard-enabled");
+    this.mineGuardToggle.checked = this.mineGuardEnabled;
     this.targetSafeInput = mustQuery(this.root, "#target-safe-count");
     this.clickLimitInput = mustQuery(this.root, "#click-limit");
 
@@ -283,9 +296,18 @@ export class MinesweeperApp {
     });
     this.pauseButton.addEventListener("click", () => this.togglePause());
     this.enhancedHintToggle.addEventListener("change", () => this.renderInfo());
+    this.mineGuardToggle.addEventListener("change", () => {
+      this.mineGuardEnabled = this.mineGuardToggle.checked;
+      saveMineGuardPreference(this.mineGuardEnabled);
+      // Turning the guard off must also dismiss any pending confirmation/highlight.
+      this.clearMineGuard();
+      this.updateBoard();
+    });
     this.flagButton.addEventListener("click", () => {
       if (this.game.status.kind !== "playing") return;
+      this.clearMineGuard();
       this.setFlagMode(!this.flagMode);
+      this.updateBoard();
       this.setNotice(
         this.t(this.flagMode ? "notice.touchFlag" : "notice.touchReveal"),
         "neutral",
@@ -373,6 +395,7 @@ export class MinesweeperApp {
     this.cancelAutoStart();
     this.cancelHintRequest();
     this.stopTimer();
+    this.clearMineGuard();
     this.settings = validation.settings;
     this.game = this.makeGame(validation.config);
     this.focusedIndex = 0;
@@ -505,6 +528,8 @@ export class MinesweeperApp {
       }
       if (this.hintedIndex === cell.index) className += " hinted";
       if (this.hintRelatedIndices.has(cell.index)) className += " hint-related";
+      if (this.pendingMineGuard?.index === cell.index) className += " mine-guard-target";
+      if (this.mineGuardRelatedIndices.has(cell.index)) className += " mine-guard-related";
       button.className = className;
       button.textContent = text;
       button.setAttribute("aria-label", label);
@@ -522,6 +547,7 @@ export class MinesweeperApp {
 
   private togglePause(): void {
     if (this.game.status.kind !== "playing") return;
+    this.clearMineGuard();
     if (isPaused(this.game)) {
       this.game = resumeGame(this.game, monotonicNow());
       this.setNotice(this.t("notice.pausedResume"), "neutral");
@@ -546,12 +572,33 @@ export class MinesweeperApp {
     }
     if (isFinished(this.game)) return;
     if (this.game.status.kind === "awaitingFirstReveal") {
+      this.clearMineGuard();
       const before = this.game;
       const next = revealTile(before, this.coordFromIndex(index), monotonicNow());
       this.commitBoardInput(before, next, this.t("notice.firstRevealOnly"), "reveal");
       return;
     }
     const before = this.game;
+    if (this.shouldGuardMineClick(before, index)) {
+      const pending = this.pendingMineGuard;
+      const samePendingClick = pending !== null
+        && pending.gameId === before.gameId
+        && pending.revision === before.revision
+        && pending.index === index;
+      if (samePendingClick) {
+        // The second click on the same guarded tile is the explicit escape hatch.
+        this.clearMineGuard();
+      } else {
+        const supporting = findObviousMineGuard(toPlayerSnapshot(before), index);
+        if (supporting.length > 0) {
+          this.blockObviousMineClick(index, supporting);
+          return;
+        }
+        this.clearMineGuard();
+      }
+    } else {
+      this.clearMineGuard();
+    }
     const coord = this.coordFromIndex(index);
     const next = this.flagMode
       ? toggleFlag(before, coord, monotonicNow())
@@ -584,9 +631,44 @@ export class MinesweeperApp {
       this.setNotice(this.t("notice.classicNoFlag"), "warning");
       return;
     }
+    this.clearMineGuard();
     const before = this.game;
     const next = toggleFlag(before, this.coordFromIndex(index), monotonicNow());
     this.commitBoardInput(before, next, this.t("notice.openFlag"), "flag");
+  }
+
+  private shouldGuardMineClick(game: Game, index: number): boolean {
+    if (!this.mineGuardEnabled || this.flagMode || game.status.kind !== "playing") return false;
+    if (this.pendingMineGuard !== null && (
+      this.pendingMineGuard.gameId !== game.gameId ||
+      this.pendingMineGuard.revision !== game.revision
+    )) {
+      this.clearMineGuard();
+    }
+    const snapshot = toPlayerSnapshot(game);
+    return Number.isInteger(index) && index >= 0 && index < game.config.width * game.config.height
+      && !snapshot.revealed.some((tile) => tile.index === index)
+      && !snapshot.flags.some((flag) => flag === index);
+  }
+
+  private blockObviousMineClick(index: number, supportingClues: readonly number[]): void {
+    this.pendingMineGuard = {
+      index,
+      gameId: this.game.gameId,
+      revision: this.game.revision,
+    };
+    this.mineGuardRelatedIndices = new Set(supportingClues);
+    this.tileSound.play("guard");
+    this.updateBoard();
+    this.setNotice(this.t("notice.mineGuard", {
+      row: Math.floor(index / this.game.config.width) + 1,
+      col: index % this.game.config.width + 1,
+    }), "warning");
+  }
+
+  private clearMineGuard(): void {
+    this.pendingMineGuard = null;
+    this.mineGuardRelatedIndices = new Set();
   }
 
   private commitBoardInput(
@@ -1250,6 +1332,8 @@ export class MinesweeperApp {
 
   private async handleHint(): Promise<void> {
     if (this.hintRequest !== null) return;
+    this.clearMineGuard();
+    this.updateBoard();
     if (this.game.status.kind === "awaitingFirstReveal") {
       this.setNotice(this.t("hint.classicFirst"), "warning");
       return;
@@ -1635,6 +1719,10 @@ const LAYOUT = `
             <label><input id="enhanced-hint-enabled" type="checkbox" aria-describedby="enhanced-hint-help" /> <span data-i18n="settings.enhancedHint">강화 힌트 반복</span></label>
           </div>
           <p class="hint-text" id="enhanced-hint-help" data-i18n="instructions.enhancedHintHelp">켜면 힌트를 누를 때 숫자와 깃발 수가 맞고 닫힌 칸이 남은 단서를 만날 때까지 반복합니다. 한 번에 최대 16회이며, 깃발이 맞다는 보증은 아닙니다.</p>
+          <div class="field checkbox-field">
+            <label><input id="mine-guard-enabled" type="checkbox" aria-describedby="mine-guard-help" /> <span data-i18n="settings.mineGuard">지뢰 오클릭 방지</span></label>
+          </div>
+          <p class="hint-text" id="mine-guard-help" data-i18n="instructions.mineGuardHelp">공개된 숫자로 지뢰임이 분명한 칸은 첫 좌클릭을 막습니다. 우클릭해 깃발을 놓거나 같은 칸을 다시 눌러 열 수 있습니다.</p>
         </section>
       </aside>
     </div>
@@ -1675,6 +1763,7 @@ const LAYOUT = `
 `;
 
 const LANGUAGE_STORAGE_KEY = "clue-by-clue.language.v1";
+const MINE_GUARD_STORAGE_KEY = "clue-by-clue.mine-guard.v1";
 
 function loadLanguagePreference(): Language {
   try {
@@ -1689,6 +1778,22 @@ function saveLanguagePreference(language: Language): void {
     window.localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
   } catch {
     // The language choice is a convenience; keep the current page usable without storage.
+  }
+}
+
+function loadMineGuardPreference(): boolean {
+  try {
+    return window.localStorage.getItem(MINE_GUARD_STORAGE_KEY) !== "false";
+  } catch {
+    return true;
+  }
+}
+
+function saveMineGuardPreference(enabled: boolean): void {
+  try {
+    window.localStorage.setItem(MINE_GUARD_STORAGE_KEY, String(enabled));
+  } catch {
+    // The guard preference is a convenience; keep the current page usable without storage.
   }
 }
 
