@@ -1,5 +1,19 @@
 # Verification
 
+## v0.5.0 release verification
+
+- `package.json`, `package-lock.json`, `CHANGELOG.md`, and `SPEC.md` identify `v0.5.0`. A new
+  installation starts in English; selecting Korean persists across reloads.
+- `README.md` is the concise English landing page with an optional `README.ko.md`. Basic rules are
+  documented in English and Korean, and the README screenshots show ordinary play and the obvious-
+  mine guard.
+- `npm run typecheck`, `npm test` (15 files, 136 tests), `npm run build` (2,576,647-byte single
+  HTML), and `npm run test:browser` (24 tests) pass. Browser verification used Playwright 1.65.0 /
+  Chrome for Testing 158.0.8127.18 with the generated artifact opened through `file://`. The offline
+  smoke test observed no external requests, page errors, or console errors. Firefox is not
+  configured in Playwright and was not tested.
+- Artifact SHA-256: `36eea89b48a774f6aecc2f4c85dbb6224d7c03d2a8eb5eaf0e264dc17992c0b2`.
+
 ## Issue #29 obvious-mine misclick guard
 
 - The pure guard tests cover unflagged and partially flagged single-clue proofs, multiple supporting
@@ -53,7 +67,7 @@ panel wrapping at six viewport widths without splitting metric/value groups, dis
 numbers 1–8, sound playback/toggle behavior, Ogg background-music playback and its separate toggle,
 stable sounds for flag, reveal, loss, and victory with native playback, a congratulatory victory
 dialog with run statistics, a non-covering deduced-hint explanation with highlighted clues,
-Korean-default/English UI and saved language preference, top-five metric-specific high-score views,
+English-default/Korean UI and saved language preference, top-five metric-specific high-score views,
 no external requests, and no page or console errors.
 
 ## Issue #26 top-five high scores
