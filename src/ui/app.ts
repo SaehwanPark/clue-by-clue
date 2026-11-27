@@ -82,7 +82,7 @@ const MIN_CELL_SIZE = 24;
 const MAX_ENHANCED_HINT_STEPS = 16;
 
 export class MinesweeperApp {
-  private language: Language = "ko";
+  private language: Language = "en";
   private settings: UserSettings = { ...DEFAULT_SETTINGS };
   private game: Game;
   private focusedIndex = 0;
@@ -1767,9 +1767,9 @@ const MINE_GUARD_STORAGE_KEY = "clue-by-clue.mine-guard.v1";
 
 function loadLanguagePreference(): Language {
   try {
-    return window.localStorage.getItem(LANGUAGE_STORAGE_KEY) === "en" ? "en" : "ko";
+    return window.localStorage.getItem(LANGUAGE_STORAGE_KEY) === "ko" ? "ko" : "en";
   } catch {
-    return "ko";
+    return "en";
   }
 }
 

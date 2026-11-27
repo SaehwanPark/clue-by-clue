@@ -5,6 +5,8 @@ semantic versioning for rules, metrics, generator, and solver contracts.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-27
+
 ### Added
 
 - Added the default-on obvious-mine misclick guard from issue #29. A first left-click on a closed,
@@ -12,6 +14,13 @@ semantic versioning for rules, metrics, generator, and solver contracts.
   right-click to flag it or click it again to reveal it. The check uses only public clues and flags,
   leaves game state and input counters unchanged when blocking, and does not run the CSP solver.
   The toggle is saved locally, and the target tile plus supporting clue are highlighted.
+
+### Changed
+
+- New installations now start in English, while a previously selected language remains saved.
+- Replaced the long Korean-only README with a concise English README and optional Korean version.
+  Moved basic rules to separate English and Korean guides and added screenshots and repository
+  badges.
 
 ## [0.4.0] - 2026-11-23
 

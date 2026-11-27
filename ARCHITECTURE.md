@@ -29,8 +29,8 @@ assist ----> app/controller ----> adapters/worker, storage
   Worker requests, and stale-result checks.
 - `adapters` and `ui` own browser and DOM boundaries. Inputs crossing those boundaries are
   parsed from `unknown`; `adapters/highScores` validates the versioned local score document and
-  treats browser storage failure as an explicit in-memory fallback. The UI owns Korean/English
-  localization, fixed CC0 sound cues per action/outcome, a handoff-relative three-phase CC0
+  treats browser storage failure as an explicit in-memory fallback. The UI owns English-default
+  Korean/English localization, fixed CC0 sound cues per action/outcome, a handoff-relative three-phase CC0
   soundtrack with two-voice loop crossfades and an independent mute control, victory statistics
   dialogs, a default-off enhanced-hint toggle, a default-on obvious-mine guard toggle with
   revision-bound confirmation state, and deduced-hint explanations derived only from public clues.
