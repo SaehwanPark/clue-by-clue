@@ -207,6 +207,17 @@ button {
   outline-offset: -4px;
 }
 
+.cell.mine-guard-target {
+  outline: 3px solid var(--warning);
+  outline-offset: -3px;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--warning) 32%, transparent);
+}
+
+.cell.mine-guard-related:not(.mine-guard-target) {
+  outline: 2px dashed var(--warning);
+  outline-offset: -4px;
+}
+
 .cell.open {
   border-color: #263543;
   background: var(--open);
@@ -1696,6 +1707,31 @@ button {
     return false;
   }
 
+  // src/assist/mineGuard.ts
+  function findObviousMineGuard(snapshot, index) {
+    const grid = createGrid(snapshot.width, snapshot.height);
+    if (!Number.isInteger(index) || index < 0 || index >= grid.count) return [];
+    const revealed = new Map(
+      snapshot.revealed.map((tile) => [tile.index, tile.adjacent])
+    );
+    const flags = new Set(snapshot.flags);
+    if (revealed.has(index) || flags.has(index)) return [];
+    const supporting = [];
+    for (const neighbor of neighborsOf(grid, cellIndex(index))) {
+      const adjacent = revealed.get(neighbor);
+      if (adjacent === void 0 || adjacent === 0) continue;
+      const around = neighborsOf(grid, cellIndex(neighbor));
+      const flagCount = around.filter((aroundIndex) => flags.has(aroundIndex)).length;
+      const closedCount = around.filter(
+        (aroundIndex) => !revealed.has(aroundIndex) && !flags.has(aroundIndex)
+      ).length;
+      if (flagCount < adjacent && adjacent - flagCount === closedCount) {
+        supporting.push(neighbor);
+      }
+    }
+    return supporting;
+  }
+
   // src/assist/autostart.ts
   async function runAutoStart(game, deps) {
     if (game.status.kind !== "preparingAutoStart" || game.truth === null) {
@@ -1975,8 +2011,17 @@ button {
   var SOUND_SOURCES = {
     flag: kenney_ui_switch13_low_default,
     reveal: kenney_ui_click1_low_default,
+    // Reuse the soft switch sample for the non-explosive guard cue at a lower volume.
+    guard: kenney_ui_switch13_low_default,
     loss: kenney_explosion_crunch_001_default,
     victory: kenney_confirmation_004_default
+  };
+  var SOUND_VOLUMES = {
+    flag: 0.2,
+    reveal: 0.2,
+    guard: 0.12,
+    loss: 0.32,
+    victory: 0.22
   };
   function normalizeWavDataUrl(source) {
     return source.startsWith("data:audio/wave;") ? source.replace("data:audio/wave;", "data:audio/wav;") : source;
@@ -1992,10 +2037,11 @@ button {
     enabled = true;
     constructor() {
       this.sounds = typeof Audio === "undefined" ? null : {
-        flag: loadSound(SOUND_SOURCES.flag, 0.2),
-        reveal: loadSound(SOUND_SOURCES.reveal, 0.2),
-        loss: loadSound(SOUND_SOURCES.loss, 0.32),
-        victory: loadSound(SOUND_SOURCES.victory, 0.22)
+        flag: loadSound(SOUND_SOURCES.flag, SOUND_VOLUMES.flag),
+        reveal: loadSound(SOUND_SOURCES.reveal, SOUND_VOLUMES.reveal),
+        guard: loadSound(SOUND_SOURCES.guard, SOUND_VOLUMES.guard),
+        loss: loadSound(SOUND_SOURCES.loss, SOUND_VOLUMES.loss),
+        victory: loadSound(SOUND_SOURCES.victory, SOUND_VOLUMES.victory)
       };
     }
     setEnabled(enabled) {
@@ -2265,6 +2311,7 @@ button {
     "settings.mines": { ko: "\uC9C0\uB8B0 \uC218", en: "Mines" },
     "settings.autoStart": { ko: "\uC790\uB3D9 \uC2DC\uC791 \uC0AC\uC6A9", en: "Enable auto-start" },
     "settings.enhancedHint": { ko: "\uAC15\uD654 \uD78C\uD2B8 \uBC18\uBCF5", en: "Repeat hints until a clue is actionable" },
+    "settings.mineGuard": { ko: "\uC9C0\uB8B0 \uC624\uD074\uB9AD \uBC29\uC9C0", en: "Prevent mine misclicks" },
     "settings.targetSafe": { ko: "\uBAA9\uD45C \uC548\uC804 K", en: "Safe target K" },
     "settings.clickLimit": { ko: "\uC790\uB3D9 \uD074\uB9AD \uC0C1\uD55C A", en: "Auto-click limit A" },
     "settings.note": {
@@ -2288,6 +2335,10 @@ button {
       ko: "\uCF1C\uBA74 \uD78C\uD2B8\uB97C \uB204\uB97C \uB54C \uC22B\uC790\uC640 \uAE43\uBC1C \uC218\uAC00 \uB9DE\uACE0 \uB2EB\uD78C \uCE78\uC774 \uB0A8\uC740 \uB2E8\uC11C\uB97C \uB9CC\uB0A0 \uB54C\uAE4C\uC9C0 \uBC18\uBCF5\uD569\uB2C8\uB2E4. \uD55C \uBC88\uC5D0 \uCD5C\uB300 16\uD68C\uC774\uBA70, \uAE43\uBC1C\uC774 \uB9DE\uB2E4\uB294 \uBCF4\uC99D\uC740 \uC544\uB2D9\uB2C8\uB2E4.",
       en: "When enabled, Hint repeats until a clue's flag count matches its number and a closed neighbor remains. It runs at most 16 hints per click; flags are not verified."
     },
+    "instructions.mineGuardHelp": {
+      ko: "\uACF5\uAC1C\uB41C \uC22B\uC790\uB85C \uC9C0\uB8B0\uC784\uC774 \uBD84\uBA85\uD55C \uCE78\uC740 \uCCAB \uC88C\uD074\uB9AD\uC744 \uB9C9\uC2B5\uB2C8\uB2E4. \uC6B0\uD074\uB9AD\uD574 \uAE43\uBC1C\uC744 \uB193\uAC70\uB098 \uAC19\uC740 \uCE78\uC744 \uB2E4\uC2DC \uB20C\uB7EC \uC5F4 \uC218 \uC788\uC2B5\uB2C8\uB2E4.",
+      en: "The first left-click on a tile shown as a mine by revealed clues is blocked. Right-click to flag it, or click the same tile again to open it."
+    },
     "highScores.title": { ko: "\uCD5C\uACE0 \uAE30\uB85D", en: "High scores" },
     "highScores.configLabel": { ko: "\uBE44\uAD50\uD560 \uBCF4\uB4DC \uC124\uC815", en: "Board configuration" },
     "highScores.sortLabel": { ko: "\uC815\uB82C \uAE30\uC900", en: "Sort by" },
@@ -2307,6 +2358,10 @@ button {
     "notice.openFlag": { ko: "\uC5F4\uB9B0 \uCE78\uC5D0\uB294 \uAE43\uBC1C\uC744 \uB193\uC744 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.", en: "You cannot flag an open tile." },
     "notice.wastedInput": { ko: "\uC5F4\uB9B0 \uCE78\uC774\uAC70\uB098 \uAE43\uBC1C\uC774\uB77C \uC774 \uC785\uB825\uC740 \uB0AD\uBE44\uB85C \uAE30\uB85D\uB429\uB2C8\uB2E4.", en: "This open or flagged tile makes the input count as wasted." },
     "notice.chordMisclick": { ko: "\uC8FC\uBCC0 \uAE43\uBC1C \uC218\uAC00 \uC22B\uC790\uC640 \uB9DE\uC9C0 \uC54A\uAC70\uB098 \uC5F4 \uB2EB\uD78C \uCE78\uC774 \uC5C6\uC5B4 \uCF54\uB4DC\uAC00 \uC2E4\uD589\uB418\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4. \uC870\uC791 \uBBF8\uC2A4\uB294 \uB0AD\uBE44\uB85C \uAE30\uB85D\uD558\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.", en: "The chord did not run: adjacent flags do not match the number, or no closed neighbours remain. Misclicks are not counted as wasted." },
+    "notice.mineGuard": {
+      ko: "\uC9C0\uB8B0\uB85C \uD655\uC815\uB418\uB294 \uCE78\uC744 \uC5F4\uC9C0 \uC54A\uB3C4\uB85D \uB9C9\uC558\uC2B5\uB2C8\uB2E4. \uC6B0\uD074\uB9AD\uD574 \uAE43\uBC1C\uC744 \uB193\uAC70\uB098 \uAC19\uC740 \uCE78\uC744 \uB2E4\uC2DC \uB20C\uB7EC \uC5EC\uC138\uC694. (\uD589 {row}, \uC5F4 {col})",
+      en: "Blocked a tile shown to be a mine. Right-click to flag it, or click the same tile again to open it. (row {row}, column {col})"
+    },
     "notice.classicNoFlag": { ko: "\uD074\uB798\uC2DD \uCCAB \uACF5\uAC1C \uC804\uC5D0\uB294 \uAE43\uBC1C\uC744 \uC0AC\uC6A9\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.", en: "Flags are unavailable before the first classic reveal." },
     "notice.hintCancelled": { ko: "\uBCF4\uB4DC \uC785\uB825\uC73C\uB85C \uC9C4\uD589 \uC911\uC778 \uD78C\uD2B8 \uC694\uCCAD\uC744 \uCDE8\uC18C\uD588\uC2B5\uB2C8\uB2E4.", en: "The board changed, so the pending hint was cancelled." },
     "notice.win": { ko: "\uBAA8\uB4E0 \uC548\uC804 \uCE78\uC744 \uC5F4\uC5C8\uC2B5\uB2C8\uB2E4. \uC2B9\uB9AC!", en: "All safe tiles are open. You win!" },
@@ -2490,6 +2545,9 @@ button {
     hintedIndex = null;
     hintRelatedIndices = /* @__PURE__ */ new Set();
     hintExplanation = null;
+    mineGuardEnabled = loadMineGuardPreference();
+    pendingMineGuard = null;
+    mineGuardRelatedIndices = /* @__PURE__ */ new Set();
     requestSequence = 0;
     solver = createSolverClient(SOLVER_WORKER_SOURCE);
     root;
@@ -2530,6 +2588,7 @@ button {
     pauseOverlay;
     autoStartToggle;
     enhancedHintToggle;
+    mineGuardToggle;
     targetSafeInput;
     clickLimitInput;
     cellButtons = [];
@@ -2574,6 +2633,8 @@ button {
       this.pauseOverlay = mustQuery(this.root, "#board-pause");
       this.autoStartToggle = mustQuery(this.root, "#auto-start-enabled");
       this.enhancedHintToggle = mustQuery(this.root, "#enhanced-hint-enabled");
+      this.mineGuardToggle = mustQuery(this.root, "#mine-guard-enabled");
+      this.mineGuardToggle.checked = this.mineGuardEnabled;
       this.targetSafeInput = mustQuery(this.root, "#target-safe-count");
       this.clickLimitInput = mustQuery(this.root, "#click-limit");
       this.syncSettingsForm();
@@ -2670,9 +2731,17 @@ button {
       });
       this.pauseButton.addEventListener("click", () => this.togglePause());
       this.enhancedHintToggle.addEventListener("change", () => this.renderInfo());
+      this.mineGuardToggle.addEventListener("change", () => {
+        this.mineGuardEnabled = this.mineGuardToggle.checked;
+        saveMineGuardPreference(this.mineGuardEnabled);
+        this.clearMineGuard();
+        this.updateBoard();
+      });
       this.flagButton.addEventListener("click", () => {
         if (this.game.status.kind !== "playing") return;
+        this.clearMineGuard();
         this.setFlagMode(!this.flagMode);
+        this.updateBoard();
         this.setNotice(
           this.t(this.flagMode ? "notice.touchFlag" : "notice.touchReveal"),
           "neutral"
@@ -2759,6 +2828,7 @@ button {
       this.cancelAutoStart();
       this.cancelHintRequest();
       this.stopTimer();
+      this.clearMineGuard();
       this.settings = validation.settings;
       this.game = this.makeGame(validation.config);
       this.focusedIndex = 0;
@@ -2885,6 +2955,8 @@ button {
         }
         if (this.hintedIndex === cell.index) className += " hinted";
         if (this.hintRelatedIndices.has(cell.index)) className += " hint-related";
+        if (this.pendingMineGuard?.index === cell.index) className += " mine-guard-target";
+        if (this.mineGuardRelatedIndices.has(cell.index)) className += " mine-guard-related";
         button.className = className;
         button.textContent = text;
         button.setAttribute("aria-label", label);
@@ -2898,6 +2970,7 @@ button {
     }
     togglePause() {
       if (this.game.status.kind !== "playing") return;
+      this.clearMineGuard();
       if (isPaused(this.game)) {
         this.game = resumeGame(this.game, monotonicNow());
         this.setNotice(this.t("notice.pausedResume"), "neutral");
@@ -2921,12 +2994,29 @@ button {
       }
       if (isFinished(this.game)) return;
       if (this.game.status.kind === "awaitingFirstReveal") {
+        this.clearMineGuard();
         const before2 = this.game;
         const next2 = revealTile(before2, this.coordFromIndex(index), monotonicNow());
         this.commitBoardInput(before2, next2, this.t("notice.firstRevealOnly"), "reveal");
         return;
       }
       const before = this.game;
+      if (this.shouldGuardMineClick(before, index)) {
+        const pending = this.pendingMineGuard;
+        const samePendingClick = pending !== null && pending.gameId === before.gameId && pending.revision === before.revision && pending.index === index;
+        if (samePendingClick) {
+          this.clearMineGuard();
+        } else {
+          const supporting = findObviousMineGuard(toPlayerSnapshot(before), index);
+          if (supporting.length > 0) {
+            this.blockObviousMineClick(index, supporting);
+            return;
+          }
+          this.clearMineGuard();
+        }
+      } else {
+        this.clearMineGuard();
+      }
       const coord = this.coordFromIndex(index);
       const next = this.flagMode ? toggleFlag(before, coord, monotonicNow()) : primaryAction(before, coord, monotonicNow());
       const openNumber = !this.flagMode && before.truth !== null && before.revealed[index] === 1;
@@ -2952,9 +3042,36 @@ button {
         this.setNotice(this.t("notice.classicNoFlag"), "warning");
         return;
       }
+      this.clearMineGuard();
       const before = this.game;
       const next = toggleFlag(before, this.coordFromIndex(index), monotonicNow());
       this.commitBoardInput(before, next, this.t("notice.openFlag"), "flag");
+    }
+    shouldGuardMineClick(game, index) {
+      if (!this.mineGuardEnabled || this.flagMode || game.status.kind !== "playing") return false;
+      if (this.pendingMineGuard !== null && (this.pendingMineGuard.gameId !== game.gameId || this.pendingMineGuard.revision !== game.revision)) {
+        this.clearMineGuard();
+      }
+      const snapshot = toPlayerSnapshot(game);
+      return Number.isInteger(index) && index >= 0 && index < game.config.width * game.config.height && !snapshot.revealed.some((tile) => tile.index === index) && !snapshot.flags.some((flag) => flag === index);
+    }
+    blockObviousMineClick(index, supportingClues) {
+      this.pendingMineGuard = {
+        index,
+        gameId: this.game.gameId,
+        revision: this.game.revision
+      };
+      this.mineGuardRelatedIndices = new Set(supportingClues);
+      this.tileSound.play("guard");
+      this.updateBoard();
+      this.setNotice(this.t("notice.mineGuard", {
+        row: Math.floor(index / this.game.config.width) + 1,
+        col: index % this.game.config.width + 1
+      }), "warning");
+    }
+    clearMineGuard() {
+      this.pendingMineGuard = null;
+      this.mineGuardRelatedIndices = /* @__PURE__ */ new Set();
     }
     commitBoardInput(before, next, wasteMessage, actionCue, misclickMessage) {
       const changed = next.revision !== before.revision || next.status.kind !== before.status.kind;
@@ -3518,6 +3635,8 @@ button {
     }
     async handleHint() {
       if (this.hintRequest !== null) return;
+      this.clearMineGuard();
+      this.updateBoard();
       if (this.game.status.kind === "awaitingFirstReveal") {
         this.setNotice(this.t("hint.classicFirst"), "warning");
         return;
@@ -3871,6 +3990,10 @@ button {
             <label><input id="enhanced-hint-enabled" type="checkbox" aria-describedby="enhanced-hint-help" /> <span data-i18n="settings.enhancedHint">\uAC15\uD654 \uD78C\uD2B8 \uBC18\uBCF5</span></label>
           </div>
           <p class="hint-text" id="enhanced-hint-help" data-i18n="instructions.enhancedHintHelp">\uCF1C\uBA74 \uD78C\uD2B8\uB97C \uB204\uB97C \uB54C \uC22B\uC790\uC640 \uAE43\uBC1C \uC218\uAC00 \uB9DE\uACE0 \uB2EB\uD78C \uCE78\uC774 \uB0A8\uC740 \uB2E8\uC11C\uB97C \uB9CC\uB0A0 \uB54C\uAE4C\uC9C0 \uBC18\uBCF5\uD569\uB2C8\uB2E4. \uD55C \uBC88\uC5D0 \uCD5C\uB300 16\uD68C\uC774\uBA70, \uAE43\uBC1C\uC774 \uB9DE\uB2E4\uB294 \uBCF4\uC99D\uC740 \uC544\uB2D9\uB2C8\uB2E4.</p>
+          <div class="field checkbox-field">
+            <label><input id="mine-guard-enabled" type="checkbox" aria-describedby="mine-guard-help" /> <span data-i18n="settings.mineGuard">\uC9C0\uB8B0 \uC624\uD074\uB9AD \uBC29\uC9C0</span></label>
+          </div>
+          <p class="hint-text" id="mine-guard-help" data-i18n="instructions.mineGuardHelp">\uACF5\uAC1C\uB41C \uC22B\uC790\uB85C \uC9C0\uB8B0\uC784\uC774 \uBD84\uBA85\uD55C \uCE78\uC740 \uCCAB \uC88C\uD074\uB9AD\uC744 \uB9C9\uC2B5\uB2C8\uB2E4. \uC6B0\uD074\uB9AD\uD574 \uAE43\uBC1C\uC744 \uB193\uAC70\uB098 \uAC19\uC740 \uCE78\uC744 \uB2E4\uC2DC \uB20C\uB7EC \uC5F4 \uC218 \uC788\uC2B5\uB2C8\uB2E4.</p>
         </section>
       </aside>
     </div>
@@ -3910,6 +4033,7 @@ button {
   </div>
 `;
   var LANGUAGE_STORAGE_KEY = "clue-by-clue.language.v1";
+  var MINE_GUARD_STORAGE_KEY = "clue-by-clue.mine-guard.v1";
   function loadLanguagePreference() {
     try {
       return window.localStorage.getItem(LANGUAGE_STORAGE_KEY) === "en" ? "en" : "ko";
@@ -3920,6 +4044,19 @@ button {
   function saveLanguagePreference(language) {
     try {
       window.localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
+    } catch {
+    }
+  }
+  function loadMineGuardPreference() {
+    try {
+      return window.localStorage.getItem(MINE_GUARD_STORAGE_KEY) !== "false";
+    } catch {
+      return true;
+    }
+  }
+  function saveMineGuardPreference(enabled) {
+    try {
+      window.localStorage.setItem(MINE_GUARD_STORAGE_KEY, String(enabled));
     } catch {
     }
   }

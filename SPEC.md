@@ -10,6 +10,16 @@ The initial release is `v0.1.0`. Small fixes increment the patch by `0.0.1` (for
 `v0.3.0`); a major release or compatibility change uses `1.0.0`. Keep the package version,
 changelog, Git tag, and GitHub release aligned.
 
+## Unreleased — GitHub issue #29
+
+- The default-on obvious-mine guard blocks the first normal left-click on a closed, unflagged tile
+  only when one adjacent revealed clue makes every remaining closed, unflagged neighbour a mine.
+  Detection reads `PlayerSnapshot` only, uses no CSP/Worker deduction, and does not change the game,
+  timer, revision, or input counters.
+- A second click on that same tile with the same game and board revision reveals it normally. Other
+  board actions, hint requests, pause, new game, or disabling the guard clear the pending target and
+  its clue highlights. The locally persisted toggle can be changed during a game.
+
 ## Released v0.3.3 — background music loop smoothing
 
 - Each soundtrack phase uses two synchronized voices. The partner starts 900 ms before the active

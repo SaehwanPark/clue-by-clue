@@ -1,5 +1,19 @@
 # Verification
 
+## Issue #29 obvious-mine misclick guard
+
+- The pure guard tests cover unflagged and partially flagged single-clue proofs, multiple supporting
+  clues, ambiguous clues, satisfied/over-flagged clues, already-open/flagged targets, zero clues, and
+  invalid indexes. The browser tests open the built artifact through `file://` and verify soft block,
+  unchanged input totals and running timer, clue/target highlights, the second-click escape hatch,
+  right-click and flag-mode behavior, the disabled setting, persisted preference, keyboard input,
+  and clearing the pending highlight on another tile.
+- `npm run typecheck`, `npm test` (15 files, 136 tests), `npm run build` (2,576,647-byte single
+  HTML), and `npm run test:browser` (24 tests) pass. Browser verification used Playwright 1.65.0 /
+  Google Chrome for Testing 158.0.8127.18. The offline smoke test observed no external requests,
+  page errors, or console errors. Firefox is not configured in Playwright and was not tested.
+- Artifact SHA-256: `e54c27a2f254aab3479a5c5230db8849ed519e9255d6f4b9dc2c1ff87cc43c31`.
+
 ## v0.4.0 release verification
 
 - `package.json`, `package-lock.json`, `CHANGELOG.md`, and `SPEC.md` identify `v0.4.0`.

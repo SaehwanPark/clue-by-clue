@@ -61,7 +61,7 @@ const messages = {
   "settings.mines": { ko: "지뢰 수", en: "Mines" },
   "settings.autoStart": { ko: "자동 시작 사용", en: "Enable auto-start" },
   "settings.enhancedHint": { ko: "강화 힌트 반복", en: "Repeat hints until a clue is actionable" },
-  "settings.mineGuard": { ko: "지뢰 오클릭 방지", en: "Obvious-mine click guard" },
+  "settings.mineGuard": { ko: "지뢰 오클릭 방지", en: "Prevent mine misclicks" },
   "settings.targetSafe": { ko: "목표 안전 K", en: "Safe target K" },
   "settings.clickLimit": { ko: "자동 클릭 상한 A", en: "Auto-click limit A" },
   "settings.note": {
