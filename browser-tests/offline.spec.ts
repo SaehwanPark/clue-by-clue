@@ -6,6 +6,19 @@ import { generateBoard } from "../src/domain/board.js";
 import { totalThreeBV } from "../src/metrics/threeBV.js";
 import { translate } from "../src/ui/i18n.js";
 
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    if (window.location.hash === "#english-default") return;
+    try {
+      if (window.localStorage.getItem("clue-by-clue.language.v1") === null) {
+        window.localStorage.setItem("clue-by-clue.language.v1", "ko");
+      }
+    } catch {
+      // The browser tests below exercise Korean UI unless they opt into the clean-install default.
+    }
+  });
+});
+
 function embeddedWavSampleRate(source: string | undefined): number {
   if (source === undefined || !source.startsWith("data:audio/wav;base64,")) {
     throw new Error("expected an embedded WAV data URL");
@@ -682,13 +695,10 @@ test("preserves grouped values while panels wrap at responsive widths", async ({
   expect(englishGroups).toEqual([1, 1]);
 });
 
-test("switches the complete UI to English and remembers the language choice", async ({ page }) => {
-  await page.goto(pathToFileURL(resolve("dist/minesweeper.html")).href);
-  await expect(page.locator("#auto-start-report")).toContainText("자동 시작:", { timeout: 30_000 });
-  await expect(page.locator("#language-select")).toHaveValue("ko");
-  await expect(page.locator("#new-game")).toHaveText("새 게임");
-
-  await page.locator("#language-select").selectOption("en");
+test("defaults to English and remembers the selected language", async ({ page }) => {
+  await page.goto(`${pathToFileURL(resolve("dist/minesweeper.html")).href}#english-default`);
+  await expect(page.locator("#auto-start-report")).toContainText("Auto-start:", { timeout: 30_000 });
+  await expect(page.locator("#language-select")).toHaveValue("en");
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await expect(page).toHaveTitle("Clue by Clue · Offline Minesweeper");
   await expect(page.locator("#new-game")).toHaveText("New game");
@@ -701,6 +711,16 @@ test("switches the complete UI to English and remembers the language choice", as
   );
   await expect(page.locator("#difficulty option[value=beginner]")).toHaveText("Beginner · 9×9 / 10");
   await expect(page.locator("#board")).toHaveAttribute("aria-label", "Minesweeper board");
+
+  await page.locator("#language-select").selectOption("ko");
+  await expect(page.locator("html")).toHaveAttribute("lang", "ko");
+  await expect(page.locator("#new-game")).toHaveText("새 게임");
+  await expect(page.locator(".hero p")).toHaveText("답답함을 줄여서 더 재미있어진 지뢰찾기");
+  await page.reload();
+  await expect(page.locator("#language-select")).toHaveValue("ko");
+  await expect(page.locator("#new-game")).toHaveText("새 게임");
+  await page.locator("#language-select").selectOption("en");
+  await expect(page.locator("#new-game")).toHaveText("New game");
 
   await page.locator("#difficulty").selectOption("custom");
   await page.locator("#custom-width").fill("1");

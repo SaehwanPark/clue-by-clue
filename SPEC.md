@@ -10,8 +10,13 @@ The initial release is `v0.1.0`. Small fixes increment the patch by `0.0.1` (for
 `v0.3.0`); a major release or compatibility change uses `1.0.0`. Keep the package version,
 changelog, Git tag, and GitHub release aligned.
 
-## Unreleased — GitHub issue #29
+## Released v0.5.0 — English-first onboarding and GitHub issue #29
 
+- A clean install starts in English. A language choice saved in the browser is honored on later
+  launches; Korean remains available from the language selector.
+- `README.md` is the concise English entry point, with `README.ko.md` for Korean readers. Basic
+  Minesweeper rules are in separate English and Korean guides, and the README includes screenshots
+  and repository badges.
 - The default-on obvious-mine guard blocks the first normal left-click on a closed, unflagged tile
   only when one adjacent revealed clue makes every remaining closed, unflagged neighbour a mine.
   Detection reads `PlayerSnapshot` only, uses no CSP/Worker deduction, and does not change the game,

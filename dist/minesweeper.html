@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -2526,7 +2526,7 @@ button {
   var MIN_CELL_SIZE = 24;
   var MAX_ENHANCED_HINT_STEPS = 16;
   var MinesweeperApp = class {
-    language = "ko";
+    language = "en";
     settings = { ...DEFAULT_SETTINGS };
     game;
     focusedIndex = 0;
@@ -4036,9 +4036,9 @@ button {
   var MINE_GUARD_STORAGE_KEY = "clue-by-clue.mine-guard.v1";
   function loadLanguagePreference() {
     try {
-      return window.localStorage.getItem(LANGUAGE_STORAGE_KEY) === "en" ? "en" : "ko";
+      return window.localStorage.getItem(LANGUAGE_STORAGE_KEY) === "ko" ? "ko" : "en";
     } catch {
-      return "ko";
+      return "en";
     }
   }
   function saveLanguagePreference(language) {
