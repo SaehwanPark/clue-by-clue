@@ -3,15 +3,26 @@ import explosionCrunch001 from "../assets/kenney-explosion-crunch-001.wav";
 import click1Low from "../assets/kenney-ui-click1-low.wav";
 import switch13Low from "../assets/kenney-ui-switch13-low.wav";
 
-export type TileSoundCue = "flag" | "reveal" | "loss" | "victory";
+export type TileSoundCue = "flag" | "reveal" | "guard" | "loss" | "victory";
 
 type SoundSources = Readonly<Record<TileSoundCue, string>>;
+type SoundVolumes = Readonly<Record<TileSoundCue, number>>;
 
 const SOUND_SOURCES: SoundSources = {
   flag: switch13Low,
   reveal: click1Low,
+  // Reuse the soft switch sample for the non-explosive guard cue at a lower volume.
+  guard: switch13Low,
   loss: explosionCrunch001,
   victory: confirmation004,
+};
+
+const SOUND_VOLUMES: SoundVolumes = {
+  flag: 0.2,
+  reveal: 0.2,
+  guard: 0.12,
+  loss: 0.32,
+  victory: 0.22,
 };
 
 function normalizeWavDataUrl(source: string): string {
@@ -37,10 +48,11 @@ export class TileSound {
     this.sounds = typeof Audio === "undefined"
       ? null
       : {
-          flag: loadSound(SOUND_SOURCES.flag, 0.2),
-          reveal: loadSound(SOUND_SOURCES.reveal, 0.2),
-          loss: loadSound(SOUND_SOURCES.loss, 0.32),
-          victory: loadSound(SOUND_SOURCES.victory, 0.22),
+          flag: loadSound(SOUND_SOURCES.flag, SOUND_VOLUMES.flag),
+          reveal: loadSound(SOUND_SOURCES.reveal, SOUND_VOLUMES.reveal),
+          guard: loadSound(SOUND_SOURCES.guard, SOUND_VOLUMES.guard),
+          loss: loadSound(SOUND_SOURCES.loss, SOUND_VOLUMES.loss),
+          victory: loadSound(SOUND_SOURCES.victory, SOUND_VOLUMES.victory),
         };
   }
 

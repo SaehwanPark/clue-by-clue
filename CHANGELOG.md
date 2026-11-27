@@ -5,6 +5,14 @@ semantic versioning for rules, metrics, generator, and solver contracts.
 
 ## [Unreleased]
 
+### Added
+
+- Added the default-on obvious-mine misclick guard from issue #29. A first left-click on a closed,
+  unflagged tile is blocked when one adjacent revealed clue proves it is a mine; the player can
+  right-click to flag it or click it again to reveal it. The check uses only public clues and flags,
+  leaves game state and input counters unchanged when blocking, and does not run the CSP solver.
+  The toggle is saved locally, and the target tile plus supporting clue are highlighted.
+
 ## [0.4.0] - 2026-11-23
 
 ### Added

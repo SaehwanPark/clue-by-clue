@@ -16,8 +16,10 @@ assist ----> app/controller ----> adapters/worker, storage
   shared reveal/expansion engine, flags, chords, and game state transitions.
 - `solver` consumes only a public snapshot. It never imports board truth, game seeds, DOM,
   storage, Worker globals, or wall-clock APIs.
-- `assist` computes hint eligibility, auto-start stop policies, and the public flag-count clue
-  pattern used to stop enhanced hint batches. That pattern is only a UI cue, not a safety proof.
+- `assist` computes hint eligibility, auto-start stop policies, the public flag-count clue pattern
+  used to stop enhanced hint batches, and the single-clue obvious-mine check used by the misclick
+  guard. The guard consumes only `PlayerSnapshot` data and never invokes the CSP solver; its
+  supporting clue is a sufficient local count proof, while absence of a clue is not proof of safety.
   Truth access is limited to auto safe selection, rescue selection, initial reveal, and post-game
   analysis.
 - `metrics` owns 3BV, remaining 3BV, counters, baseline analysis, and victory record projection.
@@ -30,8 +32,8 @@ assist ----> app/controller ----> adapters/worker, storage
   treats browser storage failure as an explicit in-memory fallback. The UI owns Korean/English
   localization, fixed CC0 sound cues per action/outcome, a handoff-relative three-phase CC0
   soundtrack with two-voice loop crossfades and an independent mute control, victory statistics
-  dialogs, a default-off enhanced-hint toggle, and deduced-hint explanations derived only from
-  public clues.
+  dialogs, a default-off enhanced-hint toggle, a default-on obvious-mine guard toggle with
+  revision-bound confirmation state, and deduced-hint explanations derived only from public clues.
 
 ## State model
 

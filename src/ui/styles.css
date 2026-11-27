@@ -201,6 +201,17 @@ button {
   outline-offset: -4px;
 }
 
+.cell.mine-guard-target {
+  outline: 3px solid var(--warning);
+  outline-offset: -3px;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--warning) 32%, transparent);
+}
+
+.cell.mine-guard-related:not(.mine-guard-target) {
+  outline: 2px dashed var(--warning);
+  outline-offset: -4px;
+}
+
 .cell.open {
   border-color: #263543;
   background: var(--open);

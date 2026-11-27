@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -15,6 +15,50 @@ function embeddedWavSampleRate(source: string | undefined): number {
 
 function embeddedWavDataUrl(assetPath: string): string {
   return `data:audio/wav;base64,${readFileSync(resolve(assetPath)).toString("base64")}`;
+}
+
+async function startGuardGame(page: Page): Promise<void> {
+  const seed = (() => {
+    for (let candidate = 0; candidate < 10_000; candidate += 1) {
+      const board = generateBoard({
+        mode: "classic",
+        width: 3,
+        height: 3,
+        mines: 7,
+        firstReveal: { row: 0, col: 0 },
+      }, candidate);
+      if (board.mines[8] === 0) return candidate;
+    }
+    throw new Error("could not find a deterministic obvious-mine board seed");
+  })();
+  await page.addInitScript((knownSeed) => {
+    Object.defineProperty(window.crypto, "getRandomValues", {
+      configurable: true,
+      value(values: Uint32Array) {
+        values[0] = knownSeed;
+        return values;
+      },
+    });
+  }, seed);
+  await page.addInitScript(() => {
+    const soundState = window as Window & { __tileSoundPlayCount?: number };
+    soundState.__tileSoundPlayCount = 0;
+    HTMLMediaElement.prototype.play = function () {
+      soundState.__tileSoundPlayCount = (soundState.__tileSoundPlayCount ?? 0) + 1;
+      return Promise.resolve();
+    };
+  });
+  await page.goto(pathToFileURL(resolve("dist/minesweeper.html")).href);
+  await page.locator("#difficulty").selectOption("custom");
+  await page.locator("#custom-width").fill("3");
+  await page.locator("#custom-height").fill("3");
+  await page.locator("#custom-mines").fill("7");
+  await page.locator("#auto-start-enabled").uncheck();
+  await page.locator("#new-game").click();
+  await expect(page.locator("#status-value")).toHaveText("첫 공개 대기");
+  await page.locator(".cell").nth(0).click();
+  await expect(page.locator("#status-value")).toHaveText("진행 중");
+  await expect(page.locator(".cell").nth(0)).toHaveClass(/n3/);
 }
 
 test("offline artifact runs auto-start and Worker-backed hints without leaking truth", async ({ page }) => {
@@ -651,6 +695,10 @@ test("switches the complete UI to English and remembers the language choice", as
   await expect(page.locator(".hero p")).toHaveText("Less frustration, more fun in Minesweeper.");
   await expect(page.locator("#hint-button")).toHaveText("Hint");
   await expect(page.locator("#settings-title")).toHaveText("New game settings");
+  await expect(page.getByLabel("Prevent mine misclicks")).toBeChecked();
+  await expect(page.locator("#mine-guard-help")).toHaveText(
+    "The first left-click on a tile shown as a mine by revealed clues is blocked. Right-click to flag it, or click the same tile again to open it.",
+  );
   await expect(page.locator("#difficulty option[value=beginner]")).toHaveText("Beginner · 9×9 / 10");
   await expect(page.locator("#board")).toHaveAttribute("aria-label", "Minesweeper board");
 
@@ -978,4 +1026,96 @@ test("does not record a hint-only victory without a timed player move", async ({
   await page.locator("#victory-high-scores").click();
   await expect(page.locator("#no-rescue-high-score-list li")).toContainText("이 설정에서 구제 힌트 없이 이긴 기록이 없습니다.");
   await expect(page.locator("#rescue-high-score-list li")).toContainText("이 설정에서 구제 힌트를 사용해 이긴 기록이 없습니다.");
+});
+
+test("obvious-mine guard blocks once, then allows the same tile to open", async ({ page }) => {
+  await startGuardGame(page);
+  const toggle = page.locator("#mine-guard-enabled");
+  await expect(toggle).toBeChecked();
+  await expect(toggle).toHaveAttribute("aria-describedby", "mine-guard-help");
+
+  const playCountBeforeGuard = await page.evaluate(() =>
+    (window as Window & { __tileSoundPlayCount?: number }).__tileSoundPlayCount ?? 0,
+  );
+  await page.waitForTimeout(1_100);
+  const elapsedBeforeGuard = Number((await page.locator("#timer-value").textContent())?.split(":")[1]);
+  expect(elapsedBeforeGuard).toBeGreaterThanOrEqual(1);
+  const target = page.locator(".cell").nth(1);
+  await target.click();
+  await expect(target).toHaveClass(/mine-guard-target/);
+  await expect(target).toHaveClass(/closed/);
+  await expect(page.locator(".cell").nth(0)).toHaveClass(/mine-guard-related/);
+  await expect(page.locator("#status-value")).toHaveText("진행 중");
+  await expect(page.locator("#status-line")).toContainText("지뢰로 확정되는 칸");
+  await page.waitForTimeout(250);
+  const elapsedAfterGuard = Number((await page.locator("#timer-value").textContent())?.split(":")[1]);
+  expect(elapsedAfterGuard).toBeGreaterThan(elapsedBeforeGuard);
+  await expect.poll(() => page.evaluate(() =>
+    (window as Window & { __tileSoundPlayCount?: number }).__tileSoundPlayCount ?? 0,
+  )).toBe(playCountBeforeGuard + 1);
+
+  await target.click();
+  await expect(page.locator("#status-value")).toHaveText("패배");
+  await expect(page.locator("#result")).toContainText("입력2 (유효 2 / 낭비 0)");
+});
+
+test("flagging a guarded tile clears its pending highlight", async ({ page }) => {
+  await startGuardGame(page);
+  const target = page.locator(".cell").nth(1);
+  await target.click();
+  await expect(target).toHaveClass(/mine-guard-target/);
+
+  await target.click({ button: "right" });
+  await expect(target).toHaveClass(/flagged/);
+  await expect(target).not.toHaveClass(/mine-guard-target/);
+  await expect(page.locator(".cell").nth(0)).not.toHaveClass(/mine-guard-related/);
+  await expect(page.locator("#status-value")).toHaveText("진행 중");
+});
+
+test("disabling the guard allows the first click to reveal an obvious mine", async ({ page }) => {
+  await startGuardGame(page);
+  await page.locator("#mine-guard-enabled").uncheck();
+  await expect(page.locator("#mine-guard-enabled")).not.toBeChecked();
+  await page.locator(".cell").nth(1).click();
+  await expect(page.locator("#status-value")).toHaveText("패배");
+  await expect(page.locator("#result")).toContainText("입력2 (유효 2 / 낭비 0)");
+});
+
+test("flag mode marks an obvious mine without invoking the reveal guard", async ({ page }) => {
+  await startGuardGame(page);
+  await page.locator("#flag-button").click();
+  const target = page.locator(".cell").nth(1);
+  await target.click();
+  await expect(target).toHaveClass(/flagged/);
+  await expect(target).not.toHaveClass(/mine-guard-target/);
+  await expect(page.locator("#status-value")).toHaveText("진행 중");
+});
+
+test("mine-guard preference persists and keyboard reveal follows the guard", async ({ page }) => {
+  await page.goto(pathToFileURL(resolve("dist/minesweeper.html")).href);
+  const toggle = page.locator("#mine-guard-enabled");
+  await expect(toggle).toBeChecked();
+  await toggle.uncheck();
+  await page.reload();
+  await expect(page.locator("#mine-guard-enabled")).not.toBeChecked();
+
+  await startGuardGame(page);
+  await page.locator("#mine-guard-enabled").check();
+  const target = page.locator(".cell").nth(1);
+  await target.focus();
+  await page.keyboard.press("Enter");
+  await expect(target).toHaveClass(/mine-guard-target/);
+  await expect(page.locator("#status-value")).toHaveText("진행 중");
+});
+
+test("clicking a different tile clears the guard and proceeds normally", async ({ page }) => {
+  await startGuardGame(page);
+  const target = page.locator(".cell").nth(1);
+  await target.click();
+  await expect(target).toHaveClass(/mine-guard-target/);
+
+  await page.locator(".cell").nth(8).click();
+  await expect(page.locator("#status-value")).toHaveText("승리");
+  await expect(target).not.toHaveClass(/mine-guard-target/);
+  await expect(page.locator(".cell").nth(0)).not.toHaveClass(/mine-guard-related/);
 });
