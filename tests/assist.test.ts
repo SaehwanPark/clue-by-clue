@@ -250,6 +250,64 @@ describe("hint decision policy", () => {
     ).toEqual({ kind: "inconsistent", rngState: state });
   });
 
+  it("uses a distant proven tile before reading truth, even after an incomplete search", () => {
+    for (const outcome of ["complete", "incomplete"] as const) {
+      const decision = decideHint({
+        eligible: [0, 1],
+        fallback: [5, 6],
+        solve: solveResult(outcome, [6]),
+        rngState: initialRngState(4),
+        isActuallySafe: () => {
+          throw new Error("truth must not be read while a distant proof exists");
+        },
+      });
+      expect(decision).toMatchObject({ kind: "deduced", index: 6 });
+    }
+  });
+
+  it("rescues from distant tiles only when no nearby tile is truly safe", () => {
+    const nearbySafe = decideHint({
+      eligible: [0, 1],
+      fallback: [5],
+      solve: solveResult("complete"),
+      rngState: initialRngState(2),
+      isActuallySafe: (index) => index !== 0,
+    });
+    expect(nearbySafe).toMatchObject({ kind: "rescue", index: 1 });
+
+    const onlyDistant = decideHint({
+      eligible: [0, 1],
+      fallback: [5],
+      solve: solveResult("complete"),
+      rngState: initialRngState(2),
+      isActuallySafe: (index) => index === 5,
+    });
+    expect(onlyDistant).toMatchObject({ kind: "rescue", index: 5 });
+
+    const emptyArea = decideHint({
+      eligible: [],
+      fallback: [5],
+      solve: solveResult("complete"),
+      rngState: initialRngState(2),
+      isActuallySafe: () => true,
+    });
+    expect(emptyArea).toMatchObject({ kind: "rescue", index: 5 });
+  });
+
+  it("does not rescue distant tiles after an incomplete search", () => {
+    const state = initialRngState(8);
+    const decision = decideHint({
+      eligible: [0],
+      fallback: [5],
+      solve: solveResult("incomplete"),
+      rngState: state,
+      isActuallySafe: () => {
+        throw new Error("incomplete searches must not read truth");
+      },
+    });
+    expect(decision).toEqual({ kind: "unavailable", reason: "incomplete", rngState: state });
+  });
+
   it("selects uniformly across an uneven safe rescue set", () => {
     const counts = [0, 0, 0];
     for (let seed = 0; seed < 1000; seed += 1) {

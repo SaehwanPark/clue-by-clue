@@ -34,7 +34,11 @@ import {
 } from "../adapters/highScores.js";
 import { remainingThreeBV, totalThreeBV } from "../metrics/threeBV.js";
 import { decideHint, type HintDecision, type HintUnavailableReason } from "../assist/hint.js";
-import { eligibleCandidates, findActionableClue } from "../assist/candidates.js";
+import {
+  distantCandidates,
+  eligibleCandidates,
+  findActionableClue,
+} from "../assist/candidates.js";
 import { findObviousMineGuard } from "../assist/mineGuard.js";
 import { runAutoStart } from "../assist/autostart.js";
 import { solverInputFromSnapshot } from "../solver/snapshot.js";
@@ -1349,7 +1353,8 @@ export class MinesweeperApp {
         const started = this.game;
         const snapshot = toPlayerSnapshot(started);
         const eligible = eligibleCandidates(snapshot);
-        if (eligible.length === 0) {
+        const fallback = enhanced ? distantCandidates(snapshot) : [];
+        if (eligible.length === 0 && fallback.length === 0) {
           this.showHintUnavailable("noEligibleTile");
           return;
         }
@@ -1402,6 +1407,7 @@ export class MinesweeperApp {
         const current = this.game;
         const decision = decideHint({
           eligible,
+          fallback,
           solve,
           rngState: this.hintRngState,
           isActuallySafe: (index) => {

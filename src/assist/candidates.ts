@@ -22,6 +22,19 @@ export function eligibleCandidates(snapshot: PlayerSnapshot): readonly number[] 
   return candidates;
 }
 
+/** Closed, unflagged cells outside the hint candidate area, in row-major order. */
+export function distantCandidates(snapshot: PlayerSnapshot): readonly number[] {
+  if (!snapshot.firstRevealDone) return [];
+  const nearby = new Set(eligibleCandidates(snapshot));
+  const revealed = new Set<number>(snapshot.revealed.map((tile) => tile.index));
+  const flags = new Set<number>(snapshot.flags);
+  const distant: number[] = [];
+  for (let index = 0; index < snapshot.width * snapshot.height; index += 1) {
+    if (!revealed.has(index) && !flags.has(index) && !nearby.has(index)) distant.push(index);
+  }
+  return distant;
+}
+
 export interface ActionableClue {
   /** Unflagged closed tile that `mineClue` alone proves is a mine. */
   readonly mine: number;

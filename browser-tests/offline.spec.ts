@@ -1006,13 +1006,19 @@ test("enhanced hints repeat through the offline Worker and expose a labeled togg
   await toggle.check();
   const workersBefore = workerUrls.length;
   const hintButton = page.locator("#hint-button");
-  await hintButton.click();
-  await expect(hintButton).toHaveText("힌트 계산 중…");
-  await expect.poll(() => workerUrls.length - workersBefore, { timeout: 30_000 }).toBeGreaterThan(1);
-  await expect.poll(async () => {
-    const resultTitle = await page.locator("#result-title").textContent();
-    return (await hintButton.isEnabled()) || resultTitle !== "";
-  }, { timeout: 30_000 }).toBe(true);
+  const openCells = page.locator("#board .cell.open");
+  // Each activation must open at least one tile, including one made right after a stop.
+  for (let activation = 0; activation < 2; activation += 1) {
+    const openedBefore = await openCells.count();
+    await hintButton.click();
+    await expect.poll(async () => {
+      const resultTitle = await page.locator("#result-title").textContent();
+      return (await hintButton.isEnabled()) || resultTitle !== "";
+    }, { timeout: 30_000 }).toBe(true);
+    if ((await page.locator("#result-title").textContent()) !== "") break;
+    expect(await openCells.count()).toBeGreaterThan(openedBefore);
+    await expect(page.locator("#status-line")).toContainText("이제 직접 해 보세요!");
+  }
   await expect(toggle).toBeChecked();
   expect(workerUrls.length - workersBefore).toBeGreaterThan(1);
 });

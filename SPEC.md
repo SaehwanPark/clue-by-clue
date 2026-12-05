@@ -10,6 +10,22 @@ The initial release is `v0.1.0`. Small fixes increment the patch by `0.0.1` (for
 `v0.3.0`); a major release or compatibility change uses `1.0.0`. Keep the package version,
 changelog, Git tag, and GitHub release aligned.
 
+## Unreleased — GitHub issue #32
+
+- Hint notices use plain player language in Korean and English. Internal solver and Worker terms
+  are not shown; technical failure details go to the browser console only.
+- Every enhanced-hint click applies at least one hint, even if the board already has a usable clue.
+  The batch then stops only when revealed numbers alone show a new move: one clue proves an
+  unflagged tile is a mine because its closed neighbours equal its number, and a clue next to that
+  mine is fully satisfied by such single-clue mines while another closed, unflagged neighbour
+  remains. Flags never trigger the stop, and the notice points to the mine-proving clue.
+- The 16-hint cap is removed. Each applied hint reveals at least one tile, so a batch ends by the
+  last safe tile at the latest; board input, pause, turning the option off, or a hint failure still
+  stop it.
+- In enhanced mode, if no tile next to the open area can be opened, hints also consider the other
+  closed, unflagged tiles: proven-safe tiles first (before any truth access), then a truly safe tile
+  as a rescue only after a complete solve. An unfinished search still never rescues.
+
 ## Released v0.5.0 — English-first onboarding and GitHub issue #29
 
 - A clean install starts in English. A language choice saved in the browser is honored on later

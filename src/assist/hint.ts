@@ -32,11 +32,17 @@ export interface HintDecisionInput {
    * deduction path.
    */
   readonly isActuallySafe: (index: number) => boolean;
+  /**
+   * Closed, unflagged tiles outside `eligible`. Each stage tries them only after `eligible`:
+   * proven-safe tiles before any truth read, then truly safe tiles after a complete solve.
+   */
+  readonly fallback?: readonly number[];
 }
 
 export function decideHint(input: HintDecisionInput): HintDecision {
   const { eligible, solve, rngState } = input;
-  if (eligible.length === 0) {
+  const fallback = input.fallback ?? [];
+  if (eligible.length === 0 && fallback.length === 0) {
     return { kind: "unavailable", reason: "noEligibleTile", rngState };
   }
   if (solve.outcome === "inconsistent") {
@@ -44,22 +50,30 @@ export function decideHint(input: HintDecisionInput): HintDecision {
   }
 
   const safe = new Set(solve.safe);
-  const proven = eligible.filter((index) => safe.has(index));
-  if (proven.length > 0) {
-    const picked = pickUniform(proven, rngState);
-    return { kind: "deduced", index: picked.value, rngState: picked.state };
+  for (const area of [eligible, fallback]) {
+    const proven = area.filter((index) => safe.has(index));
+    if (proven.length > 0) {
+      const picked = pickUniform(proven, rngState);
+      return { kind: "deduced", index: picked.value, rngState: picked.state };
+    }
   }
 
   if (solve.outcome === "incomplete") {
     return { kind: "unavailable", reason: "incomplete", rngState };
   }
 
-  const rescue = eligible.filter((index) => input.isActuallySafe(index));
-  if (rescue.length === 0) {
-    return { kind: "unavailable", reason: "noSafeEligibleTile", rngState };
+  for (const area of [eligible, fallback]) {
+    const rescue = area.filter((index) => input.isActuallySafe(index));
+    if (rescue.length > 0) {
+      const picked = pickUniform(rescue, rngState);
+      return { kind: "rescue", index: picked.value, rngState: picked.state };
+    }
   }
-  const picked = pickUniform(rescue, rngState);
-  return { kind: "rescue", index: picked.value, rngState: picked.state };
+  return {
+    kind: "unavailable",
+    reason: eligible.length === 0 ? "noEligibleTile" : "noSafeEligibleTile",
+    rngState,
+  };
 }
 
 function pickUniform(values: readonly number[], rngState: RngState): {

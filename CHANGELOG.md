@@ -5,6 +5,20 @@ semantic versioning for rules, metrics, generator, and solver contracts.
 
 ## [Unreleased]
 
+### Changed
+
+- Hint notices now use plain player language in Korean and English instead of solver terms, and
+  raw Worker error details are no longer shown to players (issue #32).
+- Enhanced hints now open at least one tile on every click and stop only when revealed numbers
+  alone let the player confirm a new mine and then open a tile. The old flag-count stopping cue,
+  which could stop on wrong or missing flags or without opening anything, and the 16-hint cap are
+  removed.
+
+### Fixed
+
+- Enhanced hints no longer dead-end when every closed tile next to the open area is a mine; they
+  fall back to proven-safe, then truly safe, tiles elsewhere on the board.
+
 ## [0.5.0] - 2026-11-27
 
 ### Added
