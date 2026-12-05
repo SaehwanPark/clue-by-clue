@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { eligibleCandidates, hasObviousSafeNeighbor } from "../src/assist/candidates.js";
+import { eligibleCandidates, findActionableClue } from "../src/assist/candidates.js";
 import { decideHint } from "../src/assist/hint.js";
 import { chooseAutoSafeCell, runAutoStart } from "../src/assist/autostart.js";
-import { boardFromMines } from "./helpers.js";
+import { boardFromMines, playingGame } from "./helpers.js";
 import {
   createGame,
+  revealTile,
   toPlayerSnapshot,
   type Game,
   type GameConfig,
@@ -76,28 +77,83 @@ describe("eligible hint candidates", () => {
 });
 
 describe("enhanced hint stopping clue", () => {
-  function snapshot(adjacent: number, flags: readonly number[]): PlayerSnapshot {
+  // One-row strips: [1][?][1][?] makes tile 1 an obvious mine and then tile 3 safe.
+  function strip(
+    width: number,
+    clues: readonly (readonly [number, number])[],
+    flags: readonly number[] = [],
+  ): PlayerSnapshot {
     return {
-      width: 5,
-      height: 5,
-      mines: 8,
-      revealed: [{ index: cellIndex(12), adjacent }],
+      width,
+      height: 1,
+      mines: 1,
+      revealed: clues.map(([index, adjacent]) => ({ index: cellIndex(index), adjacent })),
       flags: flags.map(cellIndex),
       firstRevealDone: true,
     };
   }
 
-  it("stops when a numbered clue has matching flags and an unflagged closed neighbor", () => {
-    expect(hasObviousSafeNeighbor(snapshot(1, [6]))).toBe(true);
+  it("stops when public numbers prove a new mine that then frees a safe tile", () => {
+    expect(findActionableClue(strip(4, [[0, 1], [2, 1]]))).toEqual({
+      mine: 1,
+      mineClue: 0,
+      safeClue: 2,
+      safe: 3,
+    });
   });
 
-  it("does not stop while the clue has fewer or more flags than its value", () => {
-    expect(hasObviousSafeNeighbor(snapshot(2, [6]))).toBe(false);
-    expect(hasObviousSafeNeighbor(snapshot(1, [6, 7]))).toBe(false);
+  it("does not stop on a flag-count match that the numbers alone do not support", () => {
+    expect(findActionableClue(strip(4, [[2, 1]], [1]))).toBeNull();
+    expect(findActionableClue(strip(4, [[2, 1]], [3]))).toBeNull();
   });
 
-  it("does not stop when every neighbor is already flagged", () => {
-    expect(hasObviousSafeNeighbor(snapshot(8, [6, 7, 8, 11, 13, 16, 17, 18]))).toBe(false);
+  it("requires the proven mine to be new rather than already flagged", () => {
+    expect(findActionableClue(strip(4, [[0, 1], [2, 1]], [1]))).toBeNull();
+  });
+
+  it("requires an unflagged closed tile left to open", () => {
+    expect(findActionableClue(strip(3, [[0, 1], [2, 1]]))).toBeNull();
+    expect(findActionableClue(strip(4, [[0, 1], [2, 1]], [3]))).toBeNull();
+  });
+
+  it("only points at true mines and true safe tiles, whatever the flags", () => {
+    let found = 0;
+    for (let seed = 0; seed < 40; seed += 1) {
+      const truth = boardFromMines(
+        9,
+        9,
+        Array.from({ length: 81 }, (_, index) => index).filter(
+          (index) => (index * 37 + seed * 11) % 8 === 0,
+        ),
+      );
+      let rng = initialRngState(seed);
+      const wrongFlags: number[] = [];
+      for (let index = 0; index < truth.grid.count && wrongFlags.length < 3; index += 1) {
+        if (truth.mines[index] === 0 && (index + seed) % 13 === 0) wrongFlags.push(index);
+      }
+      let game = playingGame(truth, [], wrongFlags);
+      for (let step = 0; step < 30 && game.status.kind === "playing"; step += 1) {
+        const closedSafe: number[] = [];
+        for (let index = 0; index < truth.grid.count; index += 1) {
+          if (truth.mines[index] === 0 && game.revealed[index] === 0 && game.flags[index] === 0) {
+            closedSafe.push(index);
+          }
+        }
+        if (closedSafe.length === 0) break;
+        const draw = nextBelow(rng, closedSafe.length);
+        rng = draw.state;
+        const target = closedSafe[draw.value] ?? 0;
+        game = revealTile(game, { row: Math.floor(target / 9), col: target % 9 }, 0);
+        const actionable = findActionableClue(toPlayerSnapshot(game));
+        if (actionable === null) continue;
+        found += 1;
+        expect(truth.mines[actionable.mine]).toBe(1);
+        expect(truth.mines[actionable.safe]).toBe(0);
+        expect(game.flags[actionable.mine]).toBe(0);
+        expect(game.revealed[actionable.safe]).toBe(0);
+      }
+    }
+    expect(found).toBeGreaterThan(0);
   });
 });
 
