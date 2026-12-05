@@ -82,6 +82,25 @@ no external requests, and no page or console errors.
   Chromium 158.0.8127.18 against `file://`; the smoke test observed no external requests, page
   errors, or console errors. Firefox is not configured in Playwright and was not tested.
 
+## Issue #32 friendly hint notices and actionable enhanced hints
+
+- Unit tests cover the flag-independent stop (new single-clue mine plus a freed safe tile), its
+  rejection of flag-only matches, already-flagged mines, and missing open targets, and a seeded
+  property test that every reported mine/safe pair matches board truth even with wrong flags.
+  Hint-policy tests cover distant proven tiles before any truth read (including after an
+  incomplete search), distant rescue only after nearby rescue is impossible, and no rescue after an
+  incomplete search.
+- A local simulation of the enhanced loop with the real solver (40 seeds each for beginner,
+  intermediate, and expert, without player moves) showed 4 of about 10,800 batches needing 17–25
+  hints, which the old 16-hint cap would have cut short. The one batch where every tile next to
+  the open area was a mine now continues through the distant fallback. The only remaining stops
+  were 2 expert batches whose search hit its limit with no proven tile; those stay explicit by
+  design.
+- The offline browser regression enables enhanced hints twice in a row and checks that each click
+  opens more tiles and ends with the “your turn” notice.
+- `npm run typecheck`, `npm test` (15 files, 141 tests), `npm run build` (2,577,397-byte single
+  HTML), and `npm run test:browser` (24 tests, Chromium) pass.
+
 ## Issue #24 enhanced hints
 
 - Unit tests cover the stopping cue when a clue has exactly as many adjacent flags as its number

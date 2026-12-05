@@ -34,7 +34,11 @@ import {
 } from "../adapters/highScores.js";
 import { remainingThreeBV, totalThreeBV } from "../metrics/threeBV.js";
 import { decideHint, type HintDecision, type HintUnavailableReason } from "../assist/hint.js";
-import { eligibleCandidates, hasObviousSafeNeighbor } from "../assist/candidates.js";
+import {
+  distantCandidates,
+  eligibleCandidates,
+  findActionableClue,
+} from "../assist/candidates.js";
 import { findObviousMineGuard } from "../assist/mineGuard.js";
 import { runAutoStart } from "../assist/autostart.js";
 import { solverInputFromSnapshot } from "../solver/snapshot.js";
@@ -78,8 +82,6 @@ const SOLVER_WORKER_SOURCE =
   typeof __SOLVER_WORKER_SOURCE__ === "string" ? __SOLVER_WORKER_SOURCE__ : "";
 const MAX_CELL_SIZE = 30;
 const MIN_CELL_SIZE = 24;
-// Keep each activation bounded on large boards; another click can continue the next batch.
-const MAX_ENHANCED_HINT_STEPS = 16;
 
 export class MinesweeperApp {
   private language: Language = "en";
@@ -1343,10 +1345,6 @@ export class MinesweeperApp {
       return;
     }
     const enhanced = this.enhancedHintToggle.checked;
-    if (enhanced && hasObviousSafeNeighbor(toPlayerSnapshot(this.game))) {
-      this.setNotice(this.t("hint.enhancedAlreadyReady"), "neutral");
-      return;
-    }
     const controller = new AbortController();
     let appliedHints = 0;
     try {
@@ -1355,7 +1353,8 @@ export class MinesweeperApp {
         const started = this.game;
         const snapshot = toPlayerSnapshot(started);
         const eligible = eligibleCandidates(snapshot);
-        if (eligible.length === 0) {
+        const fallback = enhanced ? distantCandidates(snapshot) : [];
+        if (eligible.length === 0 && fallback.length === 0) {
           this.showHintUnavailable("noEligibleTile");
           return;
         }
@@ -1394,15 +1393,11 @@ export class MinesweeperApp {
           return;
         }
         if (solve === null) {
+          if (failure !== null) console.warn("Hint analysis failed:", failure);
           if (enhanced && appliedHints > 0) {
-            this.setNotice(
-              this.t("hint.enhancedAnalysisError", {
-                detail: failure ?? this.t("hint.analysisError"),
-              }),
-              "warning",
-            );
+            this.setNotice(this.t("hint.enhancedAnalysisError"), "warning");
           } else {
-            this.showHintUnavailable("analysisError", failure ?? undefined);
+            this.showHintUnavailable("analysisError");
           }
           return;
         }
@@ -1412,6 +1407,7 @@ export class MinesweeperApp {
         const current = this.game;
         const decision = decideHint({
           eligible,
+          fallback,
           solve,
           rngState: this.hintRngState,
           isActuallySafe: (index) => {
@@ -1431,10 +1427,7 @@ export class MinesweeperApp {
             this.setNotice(this.t("hint.enhancedIncomplete"), "warning");
             return;
           }
-          this.setNotice(
-            this.t("hint.enhancedAnalysisError", { detail: this.t("hint.analysisError") }),
-            "warning",
-          );
+          this.setNotice(this.t("hint.enhancedAnalysisError"), "warning");
           return;
         }
         if (enhanced && appliedHints > 0 && decision.kind === "inconsistent") {
@@ -1443,18 +1436,15 @@ export class MinesweeperApp {
         }
         if (!this.applyHintDecision(current, decision, solve)) return;
 
+        // Every applied step reveals at least one tile, so the batch ends by the last safe tile.
         appliedHints += 1;
         if (!enhanced || this.game.status.kind !== "playing") return;
         if (!this.enhancedHintToggle.checked) return;
-        if (hasObviousSafeNeighbor(toPlayerSnapshot(this.game))) {
-          this.setNotice(this.t("hint.enhancedReady"), "success");
-          return;
-        }
-        if (appliedHints >= MAX_ENHANCED_HINT_STEPS) {
-          this.setNotice(
-            this.t("hint.enhancedLimit", { count: MAX_ENHANCED_HINT_STEPS }),
-            "neutral",
-          );
+        const actionable = findActionableClue(toPlayerSnapshot(this.game));
+        if (actionable !== null) {
+          const row = Math.floor(actionable.mineClue / this.game.config.width) + 1;
+          const col = (actionable.mineClue % this.game.config.width) + 1;
+          this.setNotice(this.t("hint.enhancedReady", { count: appliedHints, row, col }), "success");
           return;
         }
       }
@@ -1526,14 +1516,12 @@ export class MinesweeperApp {
     return true;
   }
 
-  private showHintUnavailable(reason: HintUnavailableReason, detail?: string): void {
+  private showHintUnavailable(reason: HintUnavailableReason): void {
     const messages: Record<HintUnavailableReason, string> = {
       noEligibleTile: this.t("hint.noEligible"),
       noSafeEligibleTile: this.t("hint.noSafe"),
       incomplete: this.t("hint.incomplete"),
-      analysisError: detail === undefined
-        ? this.t("hint.analysisUnavailable")
-        : this.t("hint.analysisUnavailableDetail", { detail }),
+      analysisError: this.t("hint.analysisUnavailable"),
     };
     this.setNotice(messages[reason], reason === "incomplete" || reason === "analysisError" ? "warning" : "neutral");
     this.renderInfo();
@@ -1712,13 +1700,13 @@ const LAYOUT = `
         </section>
         <section class="panel section" aria-label="힌트와 조작" data-i18n-aria-label="instructions.title">
           <h2 data-i18n="instructions.title">힌트와 조작</h2>
-          <p class="hint-text" data-i18n="instructions.hints">힌트는 열린 칸이나 깃발에 인접한 닫힌 칸 중 공개 숫자로 안전이 증명된 칸을 먼저 엽니다. 확정할 수 없을 때만 완전한 분석 뒤 실제 안전 칸을 구제로 엽니다.</p>
+          <p class="hint-text" data-i18n="instructions.hints">힌트는 열린 칸이나 깃발 옆에서 숫자만 보고도 안전한 칸을 엽니다. 그런 칸이 하나도 없다고 확인되면 안전한 칸 하나를 대신 열어 줍니다(구제 힌트).</p>
           <p class="hint-text" data-i18n="instructions.mouse">우클릭으로 깃발을 꽂고, 열린 숫자를 다시 누르면 주변을 한 번에 엽니다(코드). 잘못 꽂은 깃발로 코드를 쓰면 패배합니다.</p>
           <p class="hint-text" data-i18n="instructions.touch">터치 기기에서는 ‘깃발 모드’를 켜고 칸을 눌러 깃발을 토글합니다.</p>
           <div class="field checkbox-field">
             <label><input id="enhanced-hint-enabled" type="checkbox" aria-describedby="enhanced-hint-help" /> <span data-i18n="settings.enhancedHint">강화 힌트 반복</span></label>
           </div>
-          <p class="hint-text" id="enhanced-hint-help" data-i18n="instructions.enhancedHintHelp">켜면 힌트를 누를 때 숫자와 깃발 수가 맞고 닫힌 칸이 남은 단서를 만날 때까지 반복합니다. 한 번에 최대 16회이며, 깃발이 맞다는 보증은 아닙니다.</p>
+          <p class="hint-text" id="enhanced-hint-help" data-i18n="instructions.enhancedHintHelp">켜면 힌트를 누를 때마다 최소 한 칸을 열고, 숫자만 보고 새 지뢰 하나를 찾아 다른 칸을 열 수 있는 상태가 될 때까지 계속 엽니다. 직접 칸을 열거나 깃발을 꽂거나 일시정지하면 멈춥니다.</p>
           <div class="field checkbox-field">
             <label><input id="mine-guard-enabled" type="checkbox" aria-describedby="mine-guard-help" /> <span data-i18n="settings.mineGuard">지뢰 오클릭 방지</span></label>
           </div>
